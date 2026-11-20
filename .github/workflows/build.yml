@@ -1,0 +1,72 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build
+        run: dotnet build src/WinDock/WinDock.csproj -c Release
+
+      - name: Publish (self-contained single file)
+        run: dotnet publish src/WinDock/WinDock.csproj -c Release -r win-x64 -p:SelfContained=true -p:PublishSingleFile=true -o publish/self-contained
+
+      - name: Publish (framework-dependent single file)
+        run: dotnet publish src/WinDock/WinDock.csproj -c Release -r win-x64 -p:SelfContained=false -p:PublishSingleFile=true -o publish/framework-dependent
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $v = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME } else { "dev-$($env:GITHUB_SHA.Substring(0,7))" }
+          Copy-Item publish/self-contained/WinDock.exe "WinDock-$v-win-x64-portable.exe"
+          Compress-Archive -Path publish/framework-dependent/WinDock.exe -DestinationPath "WinDock-$v-win-x64-framework-dependent.zip"
+          "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          [xml]$proj = Get-Content src/WinDock/WinDock.csproj
+          $ver = ($proj.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+          $makensis = Get-Command makensis -ErrorAction SilentlyContinue
+          if (-not $makensis) {
+            if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+            $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          }
+          & $makensis "-DVERSION=$ver" "-DSRC_EXE=..\publish\self-contained\WinDock.exe" "-DOUT_FILE=..\WinDock-$env:VERSION-Setup.exe" installer\WinDock.nsi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WinDock-${{ env.VERSION }}
+          path: |
+            WinDock-*.exe
+            WinDock-*.zip
+
+      - name: Attach to GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            $notes = & pwsh -NoProfile -File scripts/release-notes.ps1 -Version $tag.TrimStart('v')
+            gh release create $tag --title "WinDock $tag" --notes "$notes"
+          }
+          gh release upload $tag (Get-ChildItem WinDock-*.exe, WinDock-*.zip).FullName --clobber

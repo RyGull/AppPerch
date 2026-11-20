@@ -1,0 +1,178 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace WinDock.Models;
+
+public enum DockEdge { Bottom, Top, Left, Right }
+
+public enum AutoHideMode
+{
+    /// <summary>Always visible.</summary>
+    Never,
+    /// <summary>Hide when the cursor leaves; show when it touches the screen edge.</summary>
+    AutoHide,
+    /// <summary>Hide only when the foreground window overlaps the dock.</summary>
+    Intelligent,
+    /// <summary>Reserve screen space like the taskbar (AppBar) so maximized windows stop short of the dock.</summary>
+    ReserveSpace,
+}
+
+public enum DockLayer { Topmost, Normal, Desktop }
+
+public enum MultiWindowClick { Cycle, ShowList, MinimizeAll }
+
+public enum ZoomStyle { Smooth, Parabolic, None }
+
+public enum LaunchAnimation { Bounce, Pulse, None }
+
+public sealed class DockSettings
+{
+    // General
+    public int SchemaVersion { get; set; } = 1;
+    public bool StartWithWindows { get; set; }
+    /// <summary>-1 = primary monitor, otherwise index into the monitor list.</summary>
+    public int MonitorIndex { get; set; } = -1;
+    public DockEdge Edge { get; set; } = DockEdge.Bottom;
+    /// <summary>Offset from centre along the edge, as a percentage (-50..50).</summary>
+    public double CenterOffsetPercent { get; set; }
+    /// <summary>Gap between dock and the screen edge in DIPs.</summary>
+    public double EdgeMargin { get; set; } = 6;
+    public DockLayer Layer { get; set; } = DockLayer.Topmost;
+    public string ToggleHotkey { get; set; } = "Ctrl+Alt+D";
+    public bool LockItems { get; set; }
+
+    // Behaviour
+    public AutoHideMode AutoHide { get; set; } = AutoHideMode.Never;
+    public int HideDelayMs { get; set; } = 600;
+    public int ShowDelayMs { get; set; } = 150;
+    public bool ShowRunningApps { get; set; } = true;
+    public bool ClickActiveToMinimize { get; set; } = true;
+    public MultiWindowClick MultiWindowClick { get; set; } = MultiWindowClick.Cycle;
+    public bool MiddleClickNewInstance { get; set; } = true;
+    public LaunchAnimation LaunchAnimation { get; set; } = LaunchAnimation.Bounce;
+    public bool HideOnFullscreen { get; set; } = true;
+    public bool ShowWindowPreviews { get; set; } = true;
+    public int PreviewDelayMs { get; set; } = 650;
+    /// <summary>Scroll the mouse wheel over a running app to cycle its windows.</summary>
+    public bool WheelCyclesWindows { get; set; } = true;
+
+    // Appearance
+    public string ThemeName { get; set; } = "Fluent Dark";
+    public bool FollowSystemTheme { get; set; } = true;
+    public bool UseAccentColor { get; set; } = true;
+    public double IconSize { get; set; } = 48;
+    public double IconSpacing { get; set; } = 8;
+    public ZoomStyle Zoom { get; set; } = ZoomStyle.Smooth;
+    /// <summary>Peak scale under the cursor (1.0 disables magnification).</summary>
+    public double ZoomFactor { get; set; } = 1.7;
+    /// <summary>How many neighbouring icons the zoom spreads across, in icon widths.</summary>
+    public double ZoomRange { get; set; } = 2.5;
+    /// <summary>Easing speed of zoom animation (0.05 slow .. 1 instant).</summary>
+    public double AnimationSpeed { get; set; } = 0.35;
+    public bool ShowLabels { get; set; } = true;
+    public bool ShowIndicators { get; set; } = true;
+    public bool ShowWindowCountBadge { get; set; } = true;
+    public double Opacity { get; set; } = 1.0;
+
+    public List<DockItem> Items { get; set; } = new();
+
+    // ---------- persistence ----------
+    [JsonIgnore]
+    public static string DataDirectory =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WinDock");
+
+    [JsonIgnore]
+    public static string SettingsPath => Path.Combine(DataDirectory, "settings.json");
+
+    [JsonIgnore]
+    public static string ThemesDirectory => Path.Combine(DataDirectory, "Themes");
+
+    [JsonIgnore]
+    public static string IconsDirectory => Path.Combine(DataDirectory, "Icons");
+
+    public static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNameCaseInsensitive = true,
+        Converters = { new JsonStringEnumConverter() },
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    public static DockSettings Load()
+    {
+        try
+        {
+            if (File.Exists(SettingsPath))
+            {
+                var json = File.ReadAllText(SettingsPath);
+                var s = JsonSerializer.Deserialize<DockSettings>(json, JsonOptions);
+                if (s != null)
+                {
+                    s.Normalize();
+                    return s;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            // Corrupt settings: keep a copy for the user, start fresh.
+            try { File.Copy(SettingsPath, SettingsPath + ".corrupt", true); } catch { }
+            Services.Log.Write("Settings load failed: " + ex.Message);
+        }
+
+        var d = CreateDefault();
+        d.Save();
+        return d;
+    }
+
+    public void Save()
+    {
+        Directory.CreateDirectory(DataDirectory);
+        var tmp = SettingsPath + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(this, JsonOptions));
+        File.Move(tmp, SettingsPath, true);
+    }
+
+    public DockSettings Clone()
+    {
+        var json = JsonSerializer.Serialize(this, JsonOptions);
+        return JsonSerializer.Deserialize<DockSettings>(json, JsonOptions)!;
+    }
+
+    public void Normalize()
+    {
+        IconSize = Math.Clamp(IconSize, 16, 256);
+        IconSpacing = Math.Clamp(IconSpacing, 0, 64);
+        ZoomFactor = Math.Clamp(ZoomFactor, 1.0, 3.0);
+        ZoomRange = Math.Clamp(ZoomRange, 1.0, 6.0);
+        AnimationSpeed = Math.Clamp(AnimationSpeed, 0.05, 1.0);
+        Opacity = Math.Clamp(Opacity, 0.2, 1.0);
+        CenterOffsetPercent = Math.Clamp(CenterOffsetPercent, -50, 50);
+        EdgeMargin = Math.Clamp(EdgeMargin, 0, 200);
+        HideDelayMs = Math.Clamp(HideDelayMs, 0, 10000);
+        ShowDelayMs = Math.Clamp(ShowDelayMs, 0, 5000);
+        Items ??= new();
+        foreach (var i in Items) if (string.IsNullOrEmpty(i.Id)) i.Id = Guid.NewGuid().ToString("N");
+    }
+
+    public static DockSettings CreateDefault()
+    {
+        var s = new DockSettings();
+        string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        s.Items.Add(DockItem.App(Path.Combine(win, "explorer.exe"), "File Explorer"));
+        s.Items.Add(DockItem.App("ms-settings:", "Settings"));
+        s.Items.Add(DockItem.App(Path.Combine(win, "System32", "notepad.exe"), "Notepad"));
+        s.Items.Add(DockItem.App(Path.Combine(win, "System32", "cmd.exe"), "Command Prompt"));
+        s.Items.Add(new DockItem { Kind = DockItemKind.Separator });
+        s.Items.Add(DockItem.Stack(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + "\\Downloads", "Downloads"));
+        s.Items.Add(DockItem.Stack(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Documents"));
+        s.Items.Add(new DockItem { Kind = DockItemKind.Separator });
+        s.Items.Add(DockItem.CreateWidget(WidgetKind.Clock));
+        s.Items.Add(DockItem.CreateWidget(WidgetKind.RecycleBin));
+        s.Normalize();
+        return s;
+    }
+}

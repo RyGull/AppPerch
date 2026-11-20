@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
+The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
+
+## [0.1.0] - 2026-11-20
+
+First preview release. Built and compiled on Linux; not yet run-tested on Windows.
+
+### Added
+- Dock window on any screen edge (bottom, top, left, right) of any monitor, with a centre offset and a gap from the edge. Per-monitor DPI aware.
+- Smooth cosine or parabolic hover magnification with adjustable zoom amount, zoom width and animation speed. The icon under the cursor stays put while its neighbours spread out.
+- Pinned apps, shortcuts, documents, URLs, `ms-settings:` URIs and Store apps (`shell:AppsFolder\<AppID>`), with high-resolution (256 px) shell icons and custom icon overrides (.png/.ico/.exe/.dll).
+- Running-app tracking: indicator dots, bars or glow; the active app is highlighted; window-count badges; unpinned running apps appear after a separator and can be pinned.
+- Click to focus, click the active app to minimize, cycle or list multiple windows, middle-click or Shift+click for a new instance, Ctrl+Shift+click to run as administrator, mouse wheel cycles windows.
+- Live window previews (DWM thumbnails) on hover, with click-to-focus and close buttons.
+- Drag to reorder, drag away to remove, lock items. Drop files or folders from Explorer to pin them; drop files onto an app to open them with it.
+- Folder stacks with grid, fan and list views, sorting options, a dock icon that previews the newest files, lazy thumbnail loading, and drag-out to Explorer.
+- Widgets: clock/calendar tile, CPU gauge with history sparkline, RAM gauge, live Recycle Bin (empty/full icon, empty from the menu), power menu (lock, sleep, sign out, restart, shut down), show desktop, battery.
+- Themes: Fluent Dark/Light (follows Windows light/dark), Mica, Glass, Classic Shelf (gradient + reflection), Minimal, Solid Dark. Acrylic, blur and Mica backdrops. Windows accent colour support. JSON theme files in `%APPDATA%\WinDock\Themes`, plus an in-app theme editor.
+- Auto-hide modes: always visible, auto-hide, hide when a window overlaps, and reserve screen space (AppBar). Hides behind full-screen apps.
+- Window layer: always on top, normal, or on the desktop.
+- Global show/hide hotkey (default Ctrl+Alt+D), tray icon, start with Windows, single instance (relaunching opens Settings).
+- Settings window with live preview; settings export, import and reset.
+- Windows installer (NSIS, per-user, no admin): starts at sign-in, Start menu/desktop shortcuts, Add/Remove Programs entry, silent install/uninstall (`/S`), and an uninstaller that can optionally remove settings.
+- Portable single-exe and framework-dependent builds.

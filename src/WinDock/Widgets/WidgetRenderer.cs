@@ -1,0 +1,237 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Media;
+using WinDock.Models;
+using WinDock.Services;
+using WinDock.UI;
+
+namespace WinDock.Widgets;
+
+public sealed class WidgetState
+{
+    public DateTime Now { get; set; } = DateTime.Now;
+    public double Cpu { get; private set; }
+    public List<double> CpuHistory { get; } = new();
+    public double MemoryLoad { get; set; }
+    public ulong MemoryUsed { get; set; }
+    public ulong MemoryTotal { get; set; }
+    public long RecycleItems { get; set; } = -1;
+    public long RecycleBytes { get; set; }
+    public ImageSource? RecycleIcon { get; set; }
+    public (double level, bool charging)? Battery { get; set; }
+
+    public void PushCpu(double v)
+    {
+        Cpu = v;
+        CpuHistory.Add(v);
+        if (CpuHistory.Count > 30) CpuHistory.RemoveAt(0);
+    }
+}
+
+/// <summary>Draws live widgets into an icon-sized rect. All geometry scales with the rect so zoom just works.</summary>
+public static class WidgetRenderer
+{
+    public static void Draw(DrawingContext dc, DockEntry e, Rect r, DockTheme theme, WidgetState s, double pixelsPerDip)
+    {
+        // A custom icon overrides the built-in drawing (except live text widgets).
+        if (e.Icon != null && e.Item.Widget is WidgetKind.RecycleBin or WidgetKind.Power or WidgetKind.ShowDesktop)
+        {
+            dc.DrawImage(e.Icon, r);
+            return;
+        }
+
+        switch (e.Item.Widget)
+        {
+            case WidgetKind.Clock: DrawClock(dc, e, r, theme, s, pixelsPerDip); break;
+            case WidgetKind.Cpu: DrawGauge(dc, r, theme, s.Cpu, "CPU", pixelsPerDip, s.CpuHistory); break;
+            case WidgetKind.Memory: DrawGauge(dc, r, theme, s.MemoryLoad, "RAM", pixelsPerDip, null); break;
+            case WidgetKind.RecycleBin: DrawRecycleBin(dc, r, theme, s, pixelsPerDip); break;
+            case WidgetKind.Power: DrawPower(dc, r, theme); break;
+            case WidgetKind.ShowDesktop: DrawShowDesktop(dc, r, theme); break;
+            case WidgetKind.Battery: DrawBattery(dc, r, theme, s, pixelsPerDip); break;
+        }
+    }
+
+    public static string Tooltip(DockItem item, WidgetState s) => item.Widget switch
+    {
+        WidgetKind.Clock => s.Now.ToString("dddd, d MMMM yyyy", CultureInfo.CurrentCulture),
+        WidgetKind.Cpu => $"CPU {s.Cpu:P0}",
+        WidgetKind.Memory => $"Memory {s.MemoryLoad:P0} – {Gb(s.MemoryUsed)} of {Gb(s.MemoryTotal)}",
+        WidgetKind.RecycleBin => s.RecycleItems > 0 ? $"Recycle Bin – {s.RecycleItems} item(s), {Mb(s.RecycleBytes)}" : "Recycle Bin – empty",
+        WidgetKind.Battery => s.Battery is { } b ? $"Battery {b.level:P0}{(b.charging ? " (charging)" : "")}" : "No battery",
+        _ => item.DisplayName,
+    };
+
+    private static string Gb(ulong b) => $"{b / 1073741824.0:0.0} GB";
+
+    private static string Mb(long b) => b > 1073741824 ? $"{b / 1073741824.0:0.0} GB" : $"{b / 1048576.0:0} MB";
+
+    private static void Tile(DrawingContext dc, Rect r, DockTheme theme)
+    {
+        double rad = r.Width * 0.22;
+        var top = theme.IsDark ? Color.FromArgb(0xF0, 0x3A, 0x3A, 0x3E) : Color.FromArgb(0xF5, 0xFF, 0xFF, 0xFF);
+        var bottom = theme.IsDark ? Color.FromArgb(0xF0, 0x24, 0x24, 0x28) : Color.FromArgb(0xF5, 0xE8, 0xE8, 0xEC);
+        var fill = new LinearGradientBrush(top, bottom, 90);
+        var pen = new Pen(new SolidColorBrush(theme.IsDark ? Color.FromArgb(0x40, 255, 255, 255) : Color.FromArgb(0x30, 0, 0, 0)), Math.Max(0.6, r.Width / 80));
+        dc.DrawRoundedRectangle(fill, pen, r, rad, rad);
+    }
+
+    private static Color Fg(DockTheme theme) => theme.IsDark ? Colors.White : Color.FromRgb(0x1A, 0x1A, 0x1A);
+
+    private static FormattedText Text(string s, double size, Color c, FontWeight w, double ppd) =>
+        new(s, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+            new Typeface(new FontFamily("Segoe UI Variable Display, Segoe UI"), FontStyles.Normal, w, FontStretches.Normal),
+            Math.Max(1, size), new SolidColorBrush(c), ppd);
+
+    private static void Centered(DrawingContext dc, FormattedText ft, double cx, double cy) =>
+        dc.DrawText(ft, new Point(cx - ft.Width / 2, cy - ft.Height / 2));
+
+    private static void DrawClock(DrawingContext dc, DockEntry e, Rect r, DockTheme theme, WidgetState s, double ppd)
+    {
+        Tile(dc, r, theme);
+        var fg = Fg(theme);
+        string fmt = string.IsNullOrWhiteSpace(e.Item.Format)
+            ? CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern.Replace(" tt", "").Replace("tt", "")
+            : e.Item.Format!;
+        string time;
+        try { time = s.Now.ToString(fmt, CultureInfo.CurrentCulture); }
+        catch (FormatException) { time = s.Now.ToString("HH:mm", CultureInfo.CurrentCulture); }
+
+        // Header band in the accent colour with the weekday, like a calendar tile.
+        double band = r.Height * 0.28;
+        var bandRect = new Rect(r.Left, r.Top, r.Width, band);
+        dc.PushClip(new RectangleGeometry(r, r.Width * 0.22, r.Width * 0.22));
+        dc.DrawRectangle(new SolidColorBrush(theme.WidgetAcc), null, bandRect);
+        dc.Pop();
+        Centered(dc, Text(s.Now.ToString("ddd d", CultureInfo.CurrentCulture).ToUpperInvariant(), band * 0.58, Colors.White, FontWeights.SemiBold, ppd),
+            r.Left + r.Width / 2, r.Top + band / 2);
+
+        var ft = Text(time, r.Height * 0.36, fg, FontWeights.SemiBold, ppd);
+        if (ft.Width > r.Width * 0.9) ft.SetFontSize(r.Height * 0.36 * r.Width * 0.9 / ft.Width);
+        Centered(dc, ft, r.Left + r.Width / 2, r.Top + band + (r.Height - band) / 2);
+    }
+
+    private static void DrawGauge(DrawingContext dc, Rect r, DockTheme theme, double value, string label, double ppd, List<double>? history)
+    {
+        Tile(dc, r, theme);
+        var fg = Fg(theme);
+        var acc = value > 0.9 ? Color.FromRgb(0xE8, 0x4B, 0x3C) : value > 0.7 ? Color.FromRgb(0xF2, 0xA6, 0x1D) : theme.WidgetAcc;
+
+        // Sparkline behind the ring.
+        if (history is { Count: > 1 })
+        {
+            var g = new StreamGeometry();
+            using (var c = g.Open())
+            {
+                double left = r.Left + r.Width * 0.1, w = r.Width * 0.8, bottom = r.Bottom - r.Height * 0.12, h = r.Height * 0.5;
+                c.BeginFigure(new Point(left, bottom), true, true);
+                for (int i = 0; i < history.Count; i++)
+                    c.LineTo(new Point(left + w * i / (history.Count - 1), bottom - h * history[i]), true, true);
+                c.LineTo(new Point(left + w, bottom), true, true);
+            }
+            g.Freeze();
+            dc.DrawGeometry(new SolidColorBrush(Color.FromArgb(0x38, acc.R, acc.G, acc.B)), null, g);
+        }
+
+        double thick = r.Width * 0.09;
+        var center = new Point(r.Left + r.Width / 2, r.Top + r.Height / 2);
+        double radius = r.Width * 0.34;
+        dc.DrawEllipse(null, new Pen(new SolidColorBrush(Color.FromArgb(0x40, fg.R, fg.G, fg.B)), thick), center, radius, radius);
+        DrawArc(dc, center, radius, Math.Clamp(value, 0, 1), new Pen(new SolidColorBrush(acc), thick) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
+
+        Centered(dc, Text($"{value * 100:0}", r.Height * 0.22, fg, FontWeights.SemiBold, ppd), center.X, center.Y - r.Height * 0.02);
+        Centered(dc, Text(label, r.Height * 0.12, fg, FontWeights.Normal, ppd), center.X, center.Y + r.Height * 0.16);
+    }
+
+    private static void DrawArc(DrawingContext dc, Point c, double radius, double fraction, Pen pen)
+    {
+        if (fraction <= 0.001) return;
+        if (fraction >= 0.999)
+        {
+            dc.DrawEllipse(null, pen, c, radius, radius);
+            return;
+        }
+        double a0 = -Math.PI / 2, a1 = a0 + fraction * 2 * Math.PI;
+        var p0 = new Point(c.X + radius * Math.Cos(a0), c.Y + radius * Math.Sin(a0));
+        var p1 = new Point(c.X + radius * Math.Cos(a1), c.Y + radius * Math.Sin(a1));
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            ctx.BeginFigure(p0, false, false);
+            ctx.ArcTo(p1, new Size(radius, radius), 0, fraction > 0.5, SweepDirection.Clockwise, true, true);
+        }
+        g.Freeze();
+        dc.DrawGeometry(null, pen, g);
+    }
+
+    private static void DrawRecycleBin(DrawingContext dc, Rect r, DockTheme theme, WidgetState s, double ppd)
+    {
+        if (s.RecycleIcon == null)
+        {
+            // SIID_RECYCLER = 31, SIID_RECYCLERFULL = 32
+            s.RecycleIcon = IconService.LoadStock(s.RecycleItems > 0 ? 32u : 31u)
+                ?? IconService.GetShellItemImage(RecycleBin.ShellPath);
+        }
+        if (s.RecycleIcon != null) dc.DrawImage(s.RecycleIcon, r);
+    }
+
+    private static void DrawPower(DrawingContext dc, Rect r, DockTheme theme)
+    {
+        Tile(dc, r, theme);
+        var c = new Point(r.Left + r.Width / 2, r.Top + r.Height / 2 + r.Height * 0.03);
+        double radius = r.Width * 0.24;
+        var pen = new Pen(new SolidColorBrush(theme.WidgetAcc), r.Width * 0.075) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        // Open ring with a gap at the top, plus the vertical stroke.
+        double gap = 0.62; // radians each side of top
+        double a0 = -Math.PI / 2 + gap, a1 = -Math.PI / 2 - gap + 2 * Math.PI;
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            ctx.BeginFigure(new Point(c.X + radius * Math.Cos(a0), c.Y + radius * Math.Sin(a0)), false, false);
+            ctx.ArcTo(new Point(c.X + radius * Math.Cos(a1), c.Y + radius * Math.Sin(a1)), new Size(radius, radius), 0, true, SweepDirection.Clockwise, true, true);
+        }
+        g.Freeze();
+        dc.DrawGeometry(null, pen, g);
+        dc.DrawLine(pen, new Point(c.X, c.Y - radius * 1.15), new Point(c.X, c.Y - radius * 0.25));
+    }
+
+    private static void DrawShowDesktop(DrawingContext dc, Rect r, DockTheme theme)
+    {
+        Tile(dc, r, theme);
+        var fg = Fg(theme);
+        var pen = new Pen(new SolidColorBrush(fg), r.Width * 0.05) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        var screen = new Rect(r.Left + r.Width * 0.2, r.Top + r.Height * 0.24, r.Width * 0.6, r.Height * 0.4);
+        dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(0xC0, theme.WidgetAcc.R, theme.WidgetAcc.G, theme.WidgetAcc.B)), pen, screen, r.Width * 0.03, r.Width * 0.03);
+        double cx = r.Left + r.Width / 2;
+        dc.DrawLine(pen, new Point(cx, screen.Bottom), new Point(cx, screen.Bottom + r.Height * 0.1));
+        dc.DrawLine(pen, new Point(cx - r.Width * 0.14, screen.Bottom + r.Height * 0.12), new Point(cx + r.Width * 0.14, screen.Bottom + r.Height * 0.12));
+    }
+
+    private static void DrawBattery(DrawingContext dc, Rect r, DockTheme theme, WidgetState s, double ppd)
+    {
+        Tile(dc, r, theme);
+        var fg = Fg(theme);
+        var body = new Rect(r.Left + r.Width * 0.18, r.Top + r.Height * 0.34, r.Width * 0.58, r.Height * 0.32);
+        var pen = new Pen(new SolidColorBrush(fg), r.Width * 0.035);
+        dc.DrawRoundedRectangle(null, pen, body, r.Width * 0.04, r.Width * 0.04);
+        dc.DrawRoundedRectangle(new SolidColorBrush(fg), null,
+            new Rect(body.Right + r.Width * 0.02, body.Top + body.Height * 0.3, r.Width * 0.05, body.Height * 0.4), 1, 1);
+
+        if (s.Battery is { } b)
+        {
+            var color = b.level < 0.15 ? Color.FromRgb(0xE8, 0x4B, 0x3C) : b.charging ? Color.FromRgb(0x3C, 0xC4, 0x5A) : theme.WidgetAcc;
+            var inner = new Rect(body.Left + pen.Thickness * 1.5, body.Top + pen.Thickness * 1.5,
+                Math.Max(0, (body.Width - pen.Thickness * 3) * b.level), body.Height - pen.Thickness * 3);
+            dc.DrawRoundedRectangle(new SolidColorBrush(color), null, inner, r.Width * 0.02, r.Width * 0.02);
+            Centered(dc, Text($"{b.level * 100:0}%", r.Height * 0.16, fg, FontWeights.SemiBold, ppd), r.Left + r.Width / 2, r.Top + r.Height * 0.8);
+            if (b.charging)
+                Centered(dc, Text("⚡", r.Height * 0.2, fg, FontWeights.Normal, ppd), r.Left + r.Width / 2, r.Top + r.Height * 0.2);
+        }
+        else
+        {
+            Centered(dc, Text("AC", r.Height * 0.16, fg, FontWeights.SemiBold, ppd), r.Left + r.Width / 2, r.Top + r.Height * 0.8);
+        }
+    }
+}

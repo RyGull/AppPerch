@@ -1,0 +1,87 @@
+# WinDock
+
+A modern, customisable application dock for Windows 10 and 11, inspired by RocketDock and rebuilt on .NET 10 / WPF.
+
+![icon](src/WinDock/Assets/WinDock.png)
+
+## Features
+
+- **Magnifying dock** on any screen edge and monitor, with smooth or parabolic zoom, adjustable size, spacing, zoom amount and speed.
+- **Running apps**: indicators, window-count badges, unpinned apps shown automatically, click to focus or minimize, window cycling, and **live window previews**.
+- **Stacks**: pin a folder and it pops out as a grid, fan or list. Drag files out of it.
+- **Widgets**: clock, CPU, RAM, Recycle Bin, power menu, show desktop, battery.
+- **Themes**: acrylic, Mica, blur, solid, gradient + reflection, or none. Follows Windows light/dark mode and the accent colour. Themes are JSON files you can share.
+- **Auto-hide**: auto-hide, hide when a window overlaps, or reserve screen space like the taskbar. Hides behind full-screen apps.
+- **Drag & drop**: reorder, drag off to remove, drop from Explorer to pin, drop files onto an app to open them with it.
+- Global show/hide hotkey, tray icon, start with Windows, and settings export/import.
+
+## Install
+
+Download the latest build from [Releases](../../releases):
+
+| File | Use |
+|---|---|
+| `WinDock-vX.Y.Z-Setup.exe` | **Installer (recommended).** Per-user install, no admin prompt. Starts WinDock at sign-in, adds a Start menu shortcut, and registers an uninstaller in Settings → Apps. |
+| `WinDock-vX.Y.Z-win-x64-portable.exe` | Self-contained single exe, no install or .NET needed (~70 MB). |
+| `WinDock-vX.Y.Z-win-x64-framework-dependent.zip` | Small exe; needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). |
+
+The installer puts WinDock in `%LOCALAPPDATA%\Programs\WinDock` and adds it to `HKCU\...\CurrentVersion\Run`, so it loads every time you sign in. You can turn that off in the installer or later under Settings → General → *Start WinDock when I sign in*. For a silent install, run `WinDock-vX.Y.Z-Setup.exe /S`; to uninstall silently, run `"%LOCALAPPDATA%\Programs\WinDock\Uninstall.exe" /S`.
+
+Right-click the dock or the tray icon for options. Settings live in `%APPDATA%\WinDock`.
+
+Builds are not code-signed, so SmartScreen will warn on first run (More info → Run anyway).
+
+## Usage
+
+| Action | Result |
+|---|---|
+| Click | Launch, focus, or (if active) minimize |
+| Shift+click / middle-click | New instance |
+| Ctrl+Shift+click | Run as administrator |
+| Mouse wheel over an app | Cycle its windows |
+| Drag an icon | Reorder; drag up and away to remove |
+| Drop a file/folder between icons | Pin it (folders become stacks) |
+| Drop files onto an app | Open them with that app |
+| Right-click | Item and dock menu |
+| Ctrl+Alt+D | Show / hide the dock (configurable) |
+
+## Build
+
+Requires the .NET 10 SDK.
+
+```bash
+dotnet build src/WinDock/WinDock.csproj -c Release
+```
+
+```bash
+dotnet publish src/WinDock/WinDock.csproj -c Release -r win-x64 -p:SelfContained=true -p:PublishSingleFile=true -o publish
+```
+
+Installer (needs [NSIS](https://nsis.sourceforge.io) 3; `makensis` also runs on Linux):
+
+```bash
+makensis -DVERSION=0.1.0 -DSRC_EXE=../publish/WinDock.exe -DOUT_FILE=../publish/WinDock-0.1.0-Setup.exe installer/WinDock.nsi
+```
+
+The project builds on Linux and macOS too (`EnableWindowsTargeting`), but only runs on Windows. The UI is written in C# rather than XAML so that cross-platform builds work.
+
+## Theme files
+
+Drop a `.json` file into `%APPDATA%\WinDock\Themes`:
+
+```json
+{
+  "Name": "Midnight",
+  "IsDark": true,
+  "Backdrop": "Acrylic",
+  "BackgroundColor": "#90101828",
+  "BorderColor": "#40FFFFFF",
+  "CornerRadius": 20,
+  "Padding": 8,
+  "Indicator": "Bar",
+  "ActiveIndicatorColor": "accent",
+  "Reflection": false
+}
+```
+
+`Backdrop`: `None`, `Solid`, `Gradient`, `Acrylic`, `Mica`, `Blur`. `Indicator`: `Dot`, `Bar`, `Glow`, `None`. Colours are `#AARRGGBB`, `#RRGGBB`, or `accent`.

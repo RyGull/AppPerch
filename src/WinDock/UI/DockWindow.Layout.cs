@@ -1,0 +1,380 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Media;
+using WinDock.Models;
+using WinDock.Native;
+using WinDock.Services;
+using WinDock.Widgets;
+
+namespace WinDock.UI;
+
+public sealed partial class DockWindow
+{
+    private readonly List<DockEntry> _entries = new();
+    private bool _hovering;
+    private double _mouseU, _mouseV;
+    private double _anchorU;
+    private double _restSpanStart, _restSpanEnd;
+    private double _shelfStartU, _shelfEndU;
+    private NativeMethods.RECT _shelfScreenRect;
+    private bool _rendering;
+    private double _lastFrameTime;
+    private bool _firstBuild = true;
+
+    private const double BounceDuration = 2.4;
+
+    // ---------------------------------------------------------------- entries
+
+    private void RebuildEntries()
+    {
+        var old = new Dictionary<string, DockEntry>();
+        foreach (var e in _entries) old[e.Key] = e;
+
+        var list = new List<DockEntry>();
+        var claimed = new HashSet<IntPtr>();
+
+        foreach (var item in _settings.Items)
+        {
+            if (!old.TryGetValue(item.Id, out var e) || !ReferenceEquals(e.Item, item))
+            {
+                e = new DockEntry(item, true, item.Id) { Appear = _firstBuild ? 1 : 0 };
+                e.LoadIcon();
+            }
+
+            if (item.Kind == DockItemKind.App)
+            {
+                if (item.MatchPath == null && item.Target != null && !IsStoreTarget(item.Target))
+                    item.MatchPath = ShortcutResolver.ResolveMatchPath(item.Target);
+                e.Windows = WindowsForItem(item).Where(w => !claimed.Contains(w.Handle)).ToList();
+                foreach (var w in e.Windows) claimed.Add(w.Handle);
+            }
+            list.Add(e);
+        }
+
+        if (_settings.ShowRunningApps)
+        {
+            var groups = _tracker.Windows.Where(w => !claimed.Contains(w.Handle))
+                .GroupBy(w => w.ExePath, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (groups.Count > 0)
+            {
+                if (list.Count > 0 && !list[^1].IsSeparator)
+                {
+                    const string sepKey = "sep:running";
+                    list.Add(old.TryGetValue(sepKey, out var sep) ? sep
+                        : new DockEntry(new DockItem { Kind = DockItemKind.Separator }, false, sepKey) { IsAutoSeparator = true, Appear = 1 });
+                }
+                foreach (var g in groups)
+                {
+                    string key = "run:" + g.Key.ToLowerInvariant();
+                    if (!old.TryGetValue(key, out var e))
+                    {
+                        var item = new DockItem { Kind = DockItemKind.App, Target = g.Key, MatchPath = g.Key };
+                        e = new DockEntry(item, false, key) { Appear = _firstBuild ? 1 : 0 };
+                        e.LoadIcon();
+                    }
+                    e.Windows = g.ToList();
+                    list.Add(e);
+                }
+            }
+        }
+
+        // Stop launch bounce as soon as the app shows a window.
+        foreach (var e in list)
+            if (e.IsRunning && e.BounceUntil > 0 && Now - e.BounceStart > 0.5) e.BounceUntil = Math.Min(e.BounceUntil, Now + 0.35);
+
+        _entries.Clear();
+        _entries.AddRange(list);
+        _firstBuild = false;
+        RefreshStackPreviews(force: false);
+        RequestFrame();
+    }
+
+    private static bool IsStoreTarget(string target) =>
+        target.StartsWith(@"shell:AppsFolder\", StringComparison.OrdinalIgnoreCase);
+
+    private IEnumerable<AppWindow> WindowsForItem(DockItem item)
+    {
+        if (item.Target != null && IsStoreTarget(item.Target))
+        {
+            var aumid = item.Target.Substring(@"shell:AppsFolder\".Length);
+            return _tracker.Windows.Where(w => string.Equals(_tracker.AumidFor(w), aumid, StringComparison.OrdinalIgnoreCase));
+        }
+        return _tracker.WindowsFor(item.MatchPath);
+    }
+
+    // ---------------------------------------------------------------- animation loop
+
+    private void RequestFrame()
+    {
+        if (_rendering) return;
+        _rendering = true;
+        _lastFrameTime = Now;
+        CompositionTarget.Rendering += OnRenderingFrame;
+    }
+
+    private void StopRendering()
+    {
+        if (!_rendering) return;
+        _rendering = false;
+        CompositionTarget.Rendering -= OnRenderingFrame;
+    }
+
+    private void OnRenderingFrame(object? sender, EventArgs e)
+    {
+        double now = Now;
+        double dt = Math.Clamp(now - _lastFrameTime, 0, 0.1);
+        _lastFrameTime = now;
+
+        bool active = Step(dt);
+        _surface.InvalidateVisual();
+        PlaceBackdrop();
+        if (!active) StopRendering();
+    }
+
+    /// <summary>Advances animation and lays the dock out. Returns true while anything is still moving.</summary>
+    private bool Step(double dt)
+    {
+        bool moving = false;
+        double S = IconSize, SP = _settings.IconSpacing;
+        double len = SurfaceLength;
+        if (len <= 0) return false;
+
+        // hide / show slide
+        if (Math.Abs(_hideProgress - _hideTarget) > 0.0005)
+        {
+            double speed = dt / 0.18;
+            _hideProgress = _hideTarget > _hideProgress
+                ? Math.Min(_hideTarget, _hideProgress + speed)
+                : Math.Max(_hideTarget, _hideProgress - speed);
+            moving = true;
+        }
+
+        // rest layout
+        double total = 0;
+        foreach (var e in _entries)
+        {
+            if (e.Appear < 1)
+            {
+                e.Appear = Math.Min(1, e.Appear + dt * 5);
+                moving = true;
+            }
+            e.RestLength = (e.IsSeparator ? Math.Max(2, S * 0.16) + SP : S) * EaseOut(e.Appear);
+            total += e.RestLength;
+        }
+        if (_entries.Count > 1) total += SP * (_entries.Count - 1);
+        if (_entries.Count == 0) total = S;
+
+        double start = (len - total) / 2 + _settings.CenterOffsetPercent / 100.0 * len;
+        double min = Pad + 4, max = len - total - Pad - 4;
+        start = max >= min ? Math.Clamp(start, min, max) : (len - total) / 2;
+
+        double x = start;
+        foreach (var e in _entries)
+        {
+            e.RestStart = x;
+            x += e.RestLength + SP;
+        }
+        _restSpanStart = start - Pad;
+        _restSpanEnd = start + total + Pad;
+
+        // zoom targets
+        bool zoom = _hovering && _dragEntry == null && _menuOpenCount == 0 && MaxScale > 1.001 && !_externalDragActive;
+        if (_hovering) _anchorU = _mouseU;
+        double unit = S + SP;
+        foreach (var e in _entries)
+        {
+            double target = 1;
+            if (zoom && !e.IsSeparator)
+            {
+                double center = e.RestStart + e.RestLength / 2;
+                double d = Math.Abs(_mouseU - center) / unit / _settings.ZoomRange;
+                double f = d >= 1 ? 0 : _settings.Zoom == ZoomStyle.Parabolic ? 1 - d * d : (Math.Cos(Math.PI * d) + 1) / 2;
+                target = 1 + (MaxScale - 1) * f;
+            }
+            e.TargetScale = target;
+
+            double k = 1 - Math.Pow(1 - _settings.AnimationSpeed, dt * 60);
+            double diff = e.TargetScale - e.Scale;
+            if (Math.Abs(diff) < 0.0015) e.Scale = e.TargetScale;
+            else
+            {
+                e.Scale += diff * k;
+                moving = true;
+            }
+
+            if (e.BounceUntil > Now) moving = true;
+            else if (e.BounceUntil > 0) e.BounceUntil = -1;
+        }
+
+        // current layout, anchored so the point under the cursor stays put
+        var cur = new double[_entries.Count];
+        double cx = 0;
+        for (int i = 0; i < _entries.Count; i++)
+        {
+            var e = _entries[i];
+            e.CurLength = e.IsSeparator ? e.RestLength : e.RestLength * e.Scale;
+            cur[i] = cx;
+            cx += e.CurLength + SP;
+        }
+        double curTotal = _entries.Count > 0 ? cx - SP : S;
+
+        double offset = start;
+        if (_entries.Count > 0)
+        {
+            double a = _anchorU;
+            if (a <= start) offset = start;
+            else if (a >= start + total) offset = start + total - curTotal;
+            else
+            {
+                for (int i = 0; i < _entries.Count; i++)
+                {
+                    var e = _entries[i];
+                    double slot = e.RestLength + SP;
+                    if (a < e.RestStart + slot || i == _entries.Count - 1)
+                    {
+                        double t = Math.Clamp((a - e.RestStart) / slot, 0, 1);
+                        double p = cur[i] + t * (e.CurLength + SP);
+                        offset = a - p;
+                        break;
+                    }
+                }
+            }
+            offset = Math.Clamp(offset, Pad + 2, Math.Max(Pad + 2, len - curTotal - Pad - 2));
+        }
+
+        double hideShift = _hideProgress * (EdgeGap + ShelfThickness + 6);
+        double iconBase = EdgeGap + Pad - hideShift;
+        for (int i = 0; i < _entries.Count; i++)
+        {
+            var e = _entries[i];
+            e.CurStart = offset + cur[i];
+            double size = e.IsSeparator ? 0 : S * e.Scale * EaseOut(e.Appear);
+            double lift = BounceOffset(e);
+            e.IconRect = UVRect(e.CurStart + (e.CurLength - size) / 2, iconBase + lift, size, size);
+        }
+
+        _shelfStartU = (_entries.Count > 0 ? _entries[0].CurStart : offset) - Pad;
+        _shelfEndU = (_entries.Count > 0 ? _entries[^1].CurStart + _entries[^1].CurLength : offset + S) + Pad;
+
+        // shelf rect at rest (used for "intelligent" hide overlap tests)
+        _shelfScreenRect = ToScreen(UVRect(_restSpanStart, EdgeGap, _restSpanEnd - _restSpanStart, ShelfThickness));
+
+        return moving || _dragEntry != null;
+    }
+
+    private static double EaseOut(double t) => 1 - Math.Pow(1 - Math.Clamp(t, 0, 1), 3);
+
+    private double BounceOffset(DockEntry e)
+    {
+        if (e.BounceUntil <= Now || _settings.LaunchAnimation != LaunchAnimation.Bounce) return 0;
+        double t = Now - e.BounceStart;
+        double decay = Math.Max(0, 1 - t / BounceDuration);
+        return Math.Abs(Math.Sin(t * Math.PI * 1.6)) * IconSize * 0.45 * decay;
+    }
+
+    private void StartBounce(DockEntry e)
+    {
+        if (_settings.LaunchAnimation == LaunchAnimation.None) return;
+        e.BounceStart = Now;
+        e.BounceUntil = Now + BounceDuration;
+        RequestFrame();
+    }
+
+    /// <summary>Hover zone: the shelf at rest, extended over the zoomed icons while already hovering.</summary>
+    private bool IsInHoverZone(double u, double v)
+    {
+        if (_hideProgress > 0.5 && !_hovering) return false;
+        double zoneV = _hovering
+            ? EdgeGap + Pad + IconSize * MaxScale + 10
+            : EdgeGap + ShelfThickness;
+        double s0 = Math.Min(_restSpanStart, _shelfStartU) - 4;
+        double s1 = Math.Max(_restSpanEnd, _shelfEndU) + 4;
+        return u >= s0 && u <= s1 && v >= -1 && v <= zoneV;
+    }
+
+    private Rect ShelfRect()
+    {
+        double hideShift = _hideProgress * (EdgeGap + ShelfThickness + 6);
+        return UVRect(_shelfStartU, EdgeGap - hideShift, _shelfEndU - _shelfStartU, ShelfThickness);
+    }
+
+    private void PlaceBackdrop()
+    {
+        bool dwm = BackdropWindow.IsDwmStyle(_theme.Backdrop);
+        bool visible = dwm && IsVisible && _hideProgress < 0.999;
+        _backdrop.Place(ToScreen(ShelfRect()), _hwnd, visible);
+    }
+
+    // ---------------------------------------------------------------- widgets & stacks
+
+    private readonly WidgetState _widgetState = new();
+    private int _widgetTick;
+
+    private void UpdateWidgets()
+    {
+        _widgetTick++;
+        bool needCpu = false, needMem = false, needBin = false, needBattery = false;
+        foreach (var e in _entries)
+        {
+            if (e.Item.Kind != DockItemKind.Widget) continue;
+            switch (e.Item.Widget)
+            {
+                case WidgetKind.Cpu: needCpu = true; break;
+                case WidgetKind.Memory: needMem = true; break;
+                case WidgetKind.RecycleBin: needBin = true; break;
+                case WidgetKind.Battery: needBattery = true; break;
+            }
+        }
+
+        _widgetState.Now = DateTime.Now;
+        if (needCpu) _widgetState.PushCpu(SystemMetrics.CpuUsage());
+        if (needMem)
+        {
+            var (load, used, totalBytes) = SystemMetrics.Memory();
+            _widgetState.MemoryLoad = load;
+            _widgetState.MemoryUsed = used;
+            _widgetState.MemoryTotal = totalBytes;
+        }
+        if (needBin && _widgetTick % 3 == 0 || needBin && _widgetState.RecycleItems < 0)
+        {
+            var (items, bytes) = RecycleBin.Query();
+            bool changed = (items > 0) != (_widgetState.RecycleItems > 0);
+            _widgetState.RecycleItems = items;
+            _widgetState.RecycleBytes = bytes;
+            if (changed) _widgetState.RecycleIcon = null;
+        }
+        if (needBattery && _widgetTick % 10 == 1) _widgetState.Battery = SystemMetrics.Battery();
+
+        if (_widgetTick % 5 == 0) RefreshStackPreviews(force: false);
+
+        _surface.InvalidateVisual();
+    }
+
+    private void RefreshStackPreviews(bool force)
+    {
+        foreach (var e in _entries)
+        {
+            if (e.Item.Kind != DockItemKind.Stack || e.Item.StackShowFolderIcon || string.IsNullOrEmpty(e.Item.Target)) continue;
+            try
+            {
+                var dir = Environment.ExpandEnvironmentVariables(e.Item.Target);
+                if (!Directory.Exists(dir)) continue;
+                var stamp = Directory.GetLastWriteTimeUtc(dir);
+                if (!force && stamp == e.StackStamp && e.StackPreview.Count > 0) continue;
+                e.StackStamp = stamp;
+                var newest = StackPopup.ListFolder(dir, StackSort.DateModified, false, 3);
+                e.StackPreview = newest
+                    .Select(p => IconService.GetShellItemImage(p, 128, thumbnail: true) ?? IconService.Get(p))
+                    .Where(i => i != null).Cast<ImageSource>().ToList();
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Stack preview failed: " + ex.Message);
+            }
+        }
+    }
+}
