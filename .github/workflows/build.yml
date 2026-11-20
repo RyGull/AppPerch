@@ -64,6 +64,7 @@ jobs:
             $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
             if (-not (Test-Path $makensis)) { choco install nsis -y --no-progress }
           }
+          New-Item -ItemType Directory -Force dist | Out-Null
           Push-Location installer
           & $makensis "-DVERSION=$env:VERSION" "-DSRC_EXE=..\publish\sc\WinDock.exe" "-DOUT_FILE=..\dist\WinDock-$env:TAG-Setup.exe" WinDock.nsi
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
