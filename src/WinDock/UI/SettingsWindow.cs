@@ -254,6 +254,11 @@ public sealed class SettingsWindow : Window
             }),
             Check("Bring the dock to the front while hovering it", () => _s.RaiseOnHover, v => _s.RaiseOnHover = v,
                 "With \"Normal\" or \"On the desktop\" layers: hovering lifts the dock above other windows until the cursor leaves."),
+            EnumRow("Bring to front when", () => _s.RaiseTrigger, v => _s.RaiseTrigger = v, v => v switch
+            {
+                RaiseTrigger.ScreenEdge => "Mouse touches the screen edge by the dock",
+                _ => "Mouse is anywhere over the dock",
+            }),
             SliderRow("Bring-to-front delay (ms)", 0, 3000, 50, () => _s.RaiseDelayMs, v => _s.RaiseDelayMs = (int)v),
             Note("How long the cursor has to rest on the dock before it comes to the front. Moving off the dock resets it."),
             Header("Docks"),

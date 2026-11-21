@@ -319,6 +319,7 @@ public sealed partial class DockWindow : Window
 
     private void Poll()
     {
+        DismissMenusIfNeeded();
         if (!NativeMethods.GetCursorPos(out var pt)) return;
         var (u, v) = ScreenToUV(pt.X, pt.Y);
         bool onMonitor = _monitor.Bounds.Contains(pt.X, pt.Y);
@@ -345,7 +346,7 @@ public sealed partial class DockWindow : Window
 
         UpdatePreviewHover(inZone);
         UpdateHideTarget(inZone, onMonitor, u, v);
-        UpdateRaise(inZone);
+        UpdateRaise(inZone, onMonitor, u, v);
     }
 
     private bool KeepOpen => _menuOpenCount > 0 || _openStack != null || _dragEntry != null || _externalDragActive;
@@ -443,14 +444,20 @@ public sealed partial class DockWindow : Window
     /// For the Normal / Desktop layers: lift the dock above everything while it's hovered (after the show
     /// delay, so passing over it doesn't pop it up), then put it back behind the window it was under.
     /// </summary>
-    private void UpdateRaise(bool inZone)
+    private void UpdateRaise(bool inZone, bool onMonitor, double u, double v)
     {
         if (_settings.Layer == DockLayer.Topmost || !_settings.RaiseOnHover)
         {
             if (_raised) Lower();
             return;
         }
-        if (inZone || (_raised && KeepOpen))
+        // While the dock is behind a window, "over the dock" is just the bottom strip of that window, where
+        // people work (text boxes, scrollbars). By default only the screen edge raises it, like auto-hide's
+        // reveal; once raised, ordinary hovering keeps it in front.
+        bool trigger = _settings.RaiseTrigger == RaiseTrigger.Hover
+            ? inZone
+            : onMonitor && v <= EdgeGap + 3 && u >= _restSpanStart - 8 && u <= _restSpanEnd + 8;
+        if (trigger || (_raised && (inZone || KeepOpen)))
         {
             if (_raised) return;
             if (_raiseCandidateSince < 0) _raiseCandidateSince = Now;

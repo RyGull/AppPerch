@@ -23,6 +23,9 @@ public enum AutoHideMode
 
 public enum DockLayer { Topmost, Normal, Desktop }
 
+/// <summary>What brings a dock that sits behind windows to the front.</summary>
+public enum RaiseTrigger { ScreenEdge, Hover }
+
 public enum MultiWindowClick { Cycle, ShowList, MinimizeAll }
 
 public enum ZoomStyle { Smooth, Parabolic, None }
@@ -48,6 +51,7 @@ public sealed class DockSettings
     public bool RaiseOnHover { get; set; } = true;
     /// <summary>How long the cursor must rest on the dock before it's brought to the front.</summary>
     public int RaiseDelayMs { get; set; } = 500;
+    public RaiseTrigger RaiseTrigger { get; set; } = RaiseTrigger.ScreenEdge;
     /// <summary>Run the dock elevated (needed for CPU/memory temperature sensors). Apps are still launched with normal rights.</summary>
     public bool RunAsAdmin { get; set; }
 

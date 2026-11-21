@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using Microsoft.Win32;
 using WinDock.Models;
+using WinDock.Native;
 using WinDock.Services;
 using WinDock.Widgets;
 
@@ -24,16 +25,69 @@ public sealed partial class DockWindow
         menu.Opened += (_, _) =>
         {
             _menuOpenCount++;
+            _openMenus.Add(menu);
+            _menuOpenedForeground = NativeMethods.GetForegroundWindow();
+            _menuButtonsWereDown = AnyMouseButtonDown();
             _preview.HidePreviews();
             RequestFrame();
         };
         menu.Closed += (_, _) =>
         {
             _menuOpenCount = Math.Max(0, _menuOpenCount - 1);
+            _openMenus.Remove(menu);
             _lastInZoneTime = Now;
             RequestFrame();
         };
         return menu;
+    }
+
+    // ---------------------------------------------------------------- dismissing menus
+
+    private readonly System.Collections.Generic.List<ContextMenu> _openMenus = new();
+    private IntPtr _menuOpenedForeground;
+    private bool _menuButtonsWereDown;
+    private bool _escWasDown;
+
+    private static bool AnyMouseButtonDown() =>
+        (NativeMethods.GetAsyncKeyState(0x01) & 0x8000) != 0 ||   // VK_LBUTTON
+        (NativeMethods.GetAsyncKeyState(0x02) & 0x8000) != 0 ||   // VK_RBUTTON
+        (NativeMethods.GetAsyncKeyState(0x04) & 0x8000) != 0;     // VK_MBUTTON
+
+    /// <summary>
+    /// A WPF context menu only closes on an outside click when its owner window is active, and the dock
+    /// never activates (so click-to-minimize keeps working). Called from the poll timer: closes open menus
+    /// on a click in another app (or on the dock itself), on Esc, or when another app comes to the front.
+    /// </summary>
+    private void DismissMenusIfNeeded()
+    {
+        if (_openMenus.Count == 0) return;
+
+        bool down = AnyMouseButtonDown();
+        bool pressed = down && !_menuButtonsWereDown;
+        _menuButtonsWereDown = down;
+
+        bool esc = (NativeMethods.GetAsyncKeyState(0x1B) & 0x8000) != 0;
+        bool escPressed = esc && !_escWasDown;
+        _escWasDown = esc;
+
+        bool close = escPressed;
+        if (pressed && NativeMethods.GetCursorPos(out var pt))
+        {
+            var under = NativeMethods.GetAncestor(NativeMethods.WindowFromPoint(pt), 2 /* GA_ROOT */);
+            NativeMethods.GetWindowThreadProcessId(under, out uint pid);
+            // Another app, the desktop or taskbar, or the dock itself: close. Our own popups (menus/submenus): keep.
+            close = pid != (uint)Environment.ProcessId || under == _hwnd || under == _backdrop.Handle;
+        }
+
+        var fg = NativeMethods.GetForegroundWindow();
+        if (!close && fg != _menuOpenedForeground)
+        {
+            NativeMethods.GetWindowThreadProcessId(fg, out uint fgPid);
+            close = fgPid != (uint)Environment.ProcessId;
+        }
+
+        if (close)
+            foreach (var m in _openMenus.ToArray()) m.IsOpen = false;
     }
 
     private static MenuItem Item(string header, Action action, bool enabled = true, bool? check = null)

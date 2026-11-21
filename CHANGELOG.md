@@ -3,6 +3,12 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [0.5.3] - 2026-11-21
+
+### Fixed
+- **Right-click menus stayed open until you picked something.** A Windows menu only closes on an outside click when the window that opened it is active, and the dock never takes focus, so click-to-minimize keeps working. The dock now closes its menus itself when you click in another app, on the desktop or taskbar, or on the dock; press Esc; or switch apps. Clicking inside the menu and its submenus works as before.
+- **A dock behind windows popped to the front while you worked near the bottom of a window.** While covered, the dock's "hover" area is just the bottom strip of whatever window is in front, such as text boxes and scrollbars. By default it now comes forward only when the mouse goes to the **screen edge** next to the dock, like auto-hide's reveal. Once in front, hovering keeps it there. Settings → General → *Bring to front when* switches back to "mouse anywhere over the dock".
+
 ## [0.5.2] - 2026-11-21
 
 ### Fixed
