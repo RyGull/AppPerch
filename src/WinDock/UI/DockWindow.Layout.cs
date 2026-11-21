@@ -313,6 +313,7 @@ public sealed partial class DockWindow
         // Keep frames coming briefly after the cursor stops so motion never falls back to poll rate.
         if (_hovering && Now - _lastMouseMove < 0.4) moving = true;
         if (EffectsActive()) moving = true;
+        if (_binAnimStart >= 0 && Now - _binAnimStart < BinAnimDuration) moving = true;
 
         return moving || _dragEntry != null;
     }
@@ -431,10 +432,13 @@ public sealed partial class DockWindow
             _widgetState.MemoryUsed = used;
             _widgetState.MemoryTotal = totalBytes;
         }
-        if (needBin && _widgetTick % 3 == 0 || needBin && _widgetState.RecycleItems < 0)
+        if (needBin && (_widgetTick % 3 == 0 || _widgetState.RecycleItems < 0 || _forceBinRefresh))
         {
+            _forceBinRefresh = false;
             var (items, bytes) = RecycleBin.Query();
             bool changed = (items > 0) != (_widgetState.RecycleItems > 0);
+            // Emptied (from the dock or from Explorer): play the empty animation.
+            if (_widgetState.RecycleItems > 0 && items == 0) StartBinEmptyAnimation();
             _widgetState.RecycleItems = items;
             _widgetState.RecycleBytes = bytes;
             if (changed) _widgetState.RecycleIcon = null;

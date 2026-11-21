@@ -201,8 +201,8 @@ public sealed partial class DockWindow
                 menu.Items.Add(Item("Open Recycle Bin", RecycleBin.Open));
                 menu.Items.Add(Item("Empty Recycle Bin", () =>
                 {
-                    RecycleBin.Empty(_hwnd);
-                    _widgetState.RecycleItems = -1;
+                    RecycleBin.Empty(_hwnd); // Explorer's own confirmation dialog
+                    _forceBinRefresh = true; // the next query sees full -> empty and plays the animation
                     UpdateWidgets();
                 }, enabled: _widgetState.RecycleItems > 0));
                 break;
@@ -396,13 +396,15 @@ public sealed partial class DockWindow
     }
 
     /// <summary>Returns a chosen icon path, empty string for "reset", or null when cancelled.</summary>
-    public static string? PickIcon()
+    public static string? PickIcon(string? initialDirectory = null)
     {
         var dlg = new OpenFileDialog
         {
             Title = "Choose an icon (cancel keeps the current one)",
             Filter = "Images and icons (*.png;*.ico;*.jpg;*.bmp;*.exe;*.dll)|*.png;*.ico;*.jpg;*.jpeg;*.bmp;*.exe;*.dll|All files (*.*)|*.*",
         };
+        if (!string.IsNullOrEmpty(initialDirectory) && Directory.Exists(initialDirectory))
+            dlg.InitialDirectory = initialDirectory;
         if (dlg.ShowDialog() != true) return null;
 
         // Copy loose images into the data folder so the dock survives the original being moved.

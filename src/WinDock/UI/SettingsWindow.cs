@@ -736,7 +736,7 @@ public sealed class SettingsWindow : Window
             p.Children.Add(TextRow("Label", () => item.Label, v => item.Label = string.IsNullOrWhiteSpace(v) ? null : v,
                 "Leave empty to use the file name."));
             p.Children.Add(TextRow("Custom icon", () => item.IconPath, v => item.IconPath = string.IsNullOrWhiteSpace(v) ? null : v,
-                ".png, .ico, .exe or .dll. Leave empty for the default icon.", () => DockWindow.PickIcon()));
+                ".png, .ico, .exe or .dll. Leave empty for the default icon.", () => DockWindow.PickIcon(IconPickerWindow.ProgramFolder(item, null))));
             p.Children.Add(TextRow("Icon index", () => item.IconIndex.ToString(), v => item.IconIndex = int.TryParse(v, out var n) ? n : 0,
                 "Resource index inside an .exe/.dll icon file."));
         }

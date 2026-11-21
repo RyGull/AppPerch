@@ -143,6 +143,8 @@ public sealed partial class DockWindow
 
         if (e.Item.Kind == DockItemKind.Widget)
         {
+            _widgetState.BinAnim = BinAnimProgress;
+            _widgetState.Outward = OutwardVector(1);
             WidgetRenderer.Draw(dc, e, rect, theme, _widgetState, DipScale);
         }
         else

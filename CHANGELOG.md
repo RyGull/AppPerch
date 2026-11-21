@@ -6,7 +6,11 @@ The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest 
 ## [Unreleased]
 
 ### Added
+- **Recycle Bin empty animation**: when the bin empties (from the dock's menu or from Explorer), the dock icon rattles, scraps of paper burst out and fade, and it settles as the empty bin.
 - **"Poof" remove effect**: when an icon is dragged off the dock (or removed from its right-click menu), it swells and fades while a puff of smoke bursts out where it was released, a clear sign the item was deleted.
+
+### Changed
+- **Fix icon… → Browse…** (and the Custom icon *Browse…* button in Settings) now opens in the app's own folder. For Store apps that's the package folder holding the logo images, and for stacks it's the stack's folder.
 
 ## [0.4.1] - 2026-11-21
 

@@ -53,7 +53,7 @@ public sealed class IconPickerWindow : Window
         var browse = new Button { Content = "Browse…", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
         browse.Click += (_, _) =>
         {
-            var p = DockWindow.PickIcon();
+            var p = DockWindow.PickIcon(ProgramFolder(item, exeHint));
             if (p == null) return;
             Result = (p, 0);
             Close();
@@ -254,6 +254,39 @@ public sealed class IconPickerWindow : Window
             for (int i = 0; i < Math.Min(count, MaxIconsPerFile); i++)
                 yield return new IconCandidate(res, i, true);
         }
+    }
+
+    /// <summary>
+    /// The folder Browse… should open in: the program's install folder (shortcut target, target exe or
+    /// running exe). For Store apps, the package root, which holds the Assets logos. Stacks use their folder.
+    /// </summary>
+    public static string? ProgramFolder(DockItem item, string? exeHint)
+    {
+        var target = item.Target != null ? IconService.CleanPath(item.Target) : null;
+        if (target != null && Directory.Exists(target)) return target;
+
+        var candidates = new List<string?>();
+        if (target != null && target.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && File.Exists(target))
+            candidates.Add(ShortcutResolver.Read(target)?.Target);
+        candidates.Add(target);
+        candidates.Add(item.MatchPath);
+        candidates.Add(exeHint);
+
+        foreach (var c in candidates)
+        {
+            if (string.IsNullOrWhiteSpace(c)) continue;
+            var file = IconService.CleanPath(c);
+            if (!File.Exists(file)) continue;
+            var dir = Path.GetDirectoryName(file);
+            if (dir == null) continue;
+            if (dir.Contains(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase))
+            {
+                while (dir.Length > 3 && !Path.GetFileName(Path.GetDirectoryName(dir) ?? "").Equals("WindowsApps", StringComparison.OrdinalIgnoreCase))
+                    dir = Path.GetDirectoryName(dir) ?? dir;
+            }
+            return dir;
+        }
+        return null;
     }
 
     private static int ImageRank(string path)

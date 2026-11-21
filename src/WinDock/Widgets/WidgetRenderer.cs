@@ -36,6 +36,11 @@ public sealed class WidgetState
         if (GpuHistory.Count > 30) GpuHistory.RemoveAt(0);
     }
 
+    /// <summary>Recycle-bin "emptied" animation progress 0..1, or -1 when idle (set per frame).</summary>
+    public double BinAnim { get; set; } = -1;
+    /// <summary>Unit vector pointing away from the docked screen edge (set per frame).</summary>
+    public (double dx, double dy) Outward { get; set; } = (0, -1);
+
     public double CpuTemp { get; set; } = double.NaN;
     public double GpuTemp { get; set; } = double.NaN;
     public double GpuHotSpot { get; set; } = double.NaN;
@@ -449,7 +454,47 @@ public static class WidgetRenderer
             s.RecycleIcon = IconService.LoadStock(s.RecycleItems > 0 ? 32u : 31u)
                 ?? IconService.GetShellItemImage(RecycleBin.ShellPath);
         }
-        if (s.RecycleIcon != null) dc.DrawImage(s.RecycleIcon, r);
+        if (s.RecycleIcon == null) return;
+
+        double t = s.BinAnim;
+        if (t < 0)
+        {
+            dc.DrawImage(s.RecycleIcon, r);
+            return;
+        }
+
+        // Emptied: the bin rattles (decaying wobble + a squash), scraps of paper burst out away from the
+        // screen edge and fade, then it settles as the empty icon.
+        var c = new Point(r.Left + r.Width / 2, r.Bottom - r.Height * 0.1);
+        double wobble = Math.Sin(t * Math.PI * 7) * 11 * Math.Pow(1 - t, 1.6);
+        double squash = 1 + Math.Sin(Math.Min(1, t * 3) * Math.PI) * 0.08;
+        dc.PushTransform(new RotateTransform(wobble, c.X, c.Y));
+        dc.PushTransform(new ScaleTransform(1 / squash, squash, c.X, c.Y));
+        dc.DrawImage(s.RecycleIcon, r);
+        dc.Pop();
+        dc.Pop();
+
+        var (ox, oy) = s.Outward;
+        double px = -oy, py = ox; // perpendicular, for sideways spread
+        var mouth = new Point(r.Left + r.Width / 2 + ox * r.Height * 0.25, r.Top + r.Height / 2 + oy * r.Height * 0.25);
+        var paper = theme.IsDark ? Color.FromRgb(0xF4, 0xF4, 0xF0) : Color.FromRgb(0xFF, 0xFF, 0xFF);
+        var edge = new Pen(new SolidColorBrush(Color.FromArgb(0x60, 0x80, 0x80, 0x80)), Math.Max(0.5, r.Width / 90));
+        for (int i = 0; i < 7; i++)
+        {
+            double delay = i * 0.045;
+            double pt = Math.Clamp((t - delay) / 0.75, 0, 1);
+            if (pt <= 0 || pt >= 1) continue;
+            double side = (i - 3) / 3.0;                        // -1 .. 1
+            double up = r.Height * (0.55 + 0.35 * Math.Abs(Math.Sin(i * 1.7))) * Math.Sin(pt * Math.PI * 0.9);
+            double across = r.Width * 0.55 * side * pt;
+            var pos = new Point(mouth.X + ox * up + px * across, mouth.Y + oy * up + py * across);
+            double size = r.Width * (0.11 + 0.04 * ((i * 37) % 3));
+            byte a = (byte)(255 * (1 - pt));
+            dc.PushTransform(new RotateTransform(pt * 360 * (i % 2 == 0 ? 1 : -1) + i * 40, pos.X, pos.Y));
+            dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(a, paper.R, paper.G, paper.B)),
+                a > 40 ? edge : null, new Rect(pos.X - size / 2, pos.Y - size / 2, size, size * 0.8), size * 0.15, size * 0.15);
+            dc.Pop();
+        }
     }
 
     private static void DrawPower(DrawingContext dc, Rect r, DockTheme theme)

@@ -40,6 +40,22 @@ public sealed partial class DockWindow
         RequestFrame();
     }
 
+    // ---------------------------------------------------------------- recycle bin emptied
+
+    private const double BinAnimDuration = 1.1;
+    private double _binAnimStart = -1;
+    private bool _forceBinRefresh;
+
+    private void StartBinEmptyAnimation()
+    {
+        _binAnimStart = Now;
+        RequestFrame();
+    }
+
+    /// <summary>Recycle-bin animation progress 0..1 for this frame, or -1 when idle.</summary>
+    private double BinAnimProgress =>
+        _binAnimStart < 0 || Now - _binAnimStart >= BinAnimDuration ? -1 : (Now - _binAnimStart) / BinAnimDuration;
+
     /// <summary>True while any effect is still animating (keeps the frame loop alive).</summary>
     private bool EffectsActive()
     {
