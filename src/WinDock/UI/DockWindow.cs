@@ -117,6 +117,7 @@ public sealed partial class DockWindow : Window
 
         _backdrop.Show();
         _preview.EnsureCreated();
+        EnableElevatedFileDrop();
 
         ApplySettings();
         _tracker.Start();
@@ -571,6 +572,12 @@ public sealed partial class DockWindow : Window
         {
             handled = true;
             return new IntPtr(NativeMethods.MA_NOACTIVATE);
+        }
+        if (msg == (int)NativeMethods.WM_DROPFILES)
+        {
+            OnWmDropFiles(wParam);
+            handled = true;
+            return IntPtr.Zero;
         }
         if (msg == (int)NativeMethods.WM_HOTKEY && wParam.ToInt32() == HotkeyId)
         {

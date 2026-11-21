@@ -3,6 +3,14 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [0.5.1] - 2026-11-21
+
+### Added
+- **Drag items between docks.** Drag an icon from one dock onto another and it moves there, with its icon and settings. The receiving dock shows where it will land, and the dragged icon reads "Move to Top dock" (or whichever dock) instead of "Release to remove".
+
+### Fixed
+- **Dragging shortcuts and files in from Explorer didn't work with "Run WinDock as administrator" on.** Windows blocks OLE drag-and-drop from normal-rights programs into elevated windows. In admin mode the dock now accepts the older WM_DROPFILES drop, which Windows allows through once the dock's message filter permits it. Dropping onto an app icon still opens the files with that app. In this mode there's no drop-position marker while dragging, and virtual items such as This PC still need the right-click menu.
+
 ## [0.5.0] - 2026-11-21
 
 ### Added
@@ -61,7 +69,7 @@ The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest 
 - Shell icon failures are now written to the log, to help diagnose any remaining missing icons.
 
 ### Known limitations
-- Windows blocks drag-and-drop from Explorer onto a program running as administrator. In admin mode, add items with right-click → Dock → Add instead.
+- Windows blocks drag-and-drop from Explorer onto a program running as administrator. In admin mode, add items with right-click → Dock → Add instead. *(Fixed in 0.5.1 for files and shortcuts.)*
 
 ## [0.1.3] - 2026-11-21
 

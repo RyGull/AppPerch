@@ -44,5 +44,6 @@ On Linux: `apt-get install dotnet-sdk-10.0 nsis`. Use Ubuntu's SDK package. It l
 - Geometry works in (u, v): u runs along the edge and v outward from it, in DIPs. Convert with `UVRect` / `ScreenToUV`; screen px via `ToScreen`.
 - Anything that can take more than a few ms (PDH, LHM, adapter enumeration) runs off the UI thread; the dock animates on it.
 - Running packaged apps are keyed by AUMID (`shell:AppsFolder\<AUMID>`), never by their WindowsApps exe.
+- In admin mode the dock revokes its OLE drop target and uses `DragAcceptFiles` + `ChangeWindowMessageFilterEx` (WM_DROPFILES / WM_COPYDATA / WM_COPYGLOBALDATA). OLE drag-and-drop never crosses into an elevated window. Both paths go through `HandleDroppedItems`.
 - An elevated instance relabels its mutex and activation event to Medium integrity (`Elevation.AllowMediumIntegrityAccess`) so normal-rights launches can find it.
 - Start-at-sign-in is the HKCU Run key, or in admin mode the admin logon task. `StartupService.IsEnabled()` checks both; `StartupService.Apply()` picks the right one.

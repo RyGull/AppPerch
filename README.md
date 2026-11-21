@@ -40,7 +40,7 @@ CPU and memory temperatures need two things:
 1. **Run WinDock as administrator** (Settings → Widgets). Start-at-sign-in then uses a scheduled task, so there's no UAC prompt each time. Apps you launch still get normal rights.
 2. **The PawnIO driver.** The installer can add it, or use Settings → Widgets → *Install PawnIO sensor driver*. Both use `winget install namazso.PawnIO`.
 
-GPU temperature needs admin mode but not PawnIO. Windows doesn't allow dragging files from Explorer onto an administrator window, so in admin mode add items from the right-click menu instead.
+GPU temperature needs admin mode but not PawnIO. In admin mode, dragging files and shortcuts in from Explorer still works but without the drop marker, and virtual items like This PC must be added from the right-click menu.
 
 ## Usage
 

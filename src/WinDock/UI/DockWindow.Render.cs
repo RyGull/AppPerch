@@ -337,6 +337,10 @@ public sealed partial class DockWindow
         {
             DrawLabel(dc, theme, "Release to remove", rect);
         }
+        else if (_crossTarget != null)
+        {
+            DrawLabel(dc, theme, $"Move to {_crossTarget.Settings.DisplayName}", rect);
+        }
     }
 
     private FormattedText Text(string s, double size, Brush brush, FontWeight weight, string? family = null) =>

@@ -620,8 +620,8 @@ public sealed class SettingsWindow : Window
             new TextBlock { Text = Elevation.IsElevated ? "WinDock is running as administrator." : "WinDock is running with normal rights.", Margin = new Thickness(0, 0, 0, 4) },
             admin,
             Note("Needed for CPU and memory temperatures. Apps you launch from the dock still start with normal rights " +
-                 "(unless the item is set to run as administrator). Windows blocks dragging files from Explorer onto an " +
-                 "administrator window, so drag-and-drop onto the dock is unavailable in this mode; use right-click → Dock → Add instead. " +
+                 "(unless the item is set to run as administrator). Dragging files and shortcuts in from Explorer still works, but " +
+                 "without the drop-position marker, and virtual items like This PC can't be dropped (use right-click → Dock → Add). " +
                  "Start-at-sign-in uses a scheduled task, so there's no UAC prompt each time you sign in."),
             Header("Hardware sensors"),
             _sensorStatus,

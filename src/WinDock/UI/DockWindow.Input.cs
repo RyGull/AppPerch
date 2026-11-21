@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -53,7 +54,8 @@ public sealed partial class DockWindow
             }
             else
             {
-                UpdateReorder(u);
+                UpdateCrossDockTarget();
+                if (_crossTarget == null) UpdateReorder(u);
                 RequestFrame();
             }
         };
@@ -292,11 +294,74 @@ public sealed partial class DockWindow
         }
     }
 
-    private bool IsRemoveDrag() => _dragEntry != null && _mouseV > EdgeGap + ShelfThickness + IconSize * 1.3;
+    private bool IsRemoveDrag() => _dragEntry != null && _crossTarget == null && _mouseV > EdgeGap + ShelfThickness + IconSize * 1.3;
+
+    // ---------------------------------------------------------------- drag between docks
+
+    private DockWindow? _crossTarget;
+
+    /// <summary>While dragging a pinned item, finds another dock under the cursor and shows its drop marker.</summary>
+    private void UpdateCrossDockTarget()
+    {
+        NativeMethods.GetCursorPos(out var pt);
+        DockWindow? target = null;
+        foreach (var d in App.Instance.Docks)
+            if (d != this && d.IsScreenPointOverDock(pt.X, pt.Y)) { target = d; break; }
+
+        if (target != _crossTarget) _crossTarget?.ClearCrossDockPreview();
+        _crossTarget = target;
+        _crossTarget?.ShowCrossDockPreview(pt.X, pt.Y);
+    }
+
+    /// <summary>True if a screen point is over this dock's shelf (or just above it).</summary>
+    public bool IsScreenPointOverDock(int x, int y)
+    {
+        if (!IsVisible || _hideProgress > 0.5) return false; // auto-hidden: its edge reveal brings it out first
+        if (!_windowRectPx.Contains(x, y)) return false;
+        var (u, v) = ScreenToUV(x, y);
+        return u >= _restSpanStart - IconSize && u <= _restSpanEnd + IconSize && v >= -1 && v <= EdgeGap + ShelfThickness + IconSize;
+    }
+
+    public void ShowCrossDockPreview(int x, int y)
+    {
+        var (u, v) = ScreenToUV(x, y);
+        _externalDragActive = true;
+        _hovering = true;
+        _mouseU = u;
+        _mouseV = v;
+        (_, _dropIndex) = DropTargetAt(u, hasFiles: false);
+        _dropTarget = null;
+        RequestFrame();
+    }
+
+    public void ClearCrossDockPreview() => EndExternalDrag();
+
+    /// <summary>Receives an item dragged from another dock and inserts it where it was dropped.</summary>
+    public void AcceptCrossDockItem(DockItem item, int x, int y)
+    {
+        var (u, _) = ScreenToUV(x, y);
+        var (_, index) = DropTargetAt(u, hasFiles: false);
+        _settings.Items.Insert(Math.Clamp(index, 0, _settings.Items.Count), item);
+        EndExternalDrag();
+        SaveAndRebuild();
+    }
 
     private void FinishDrag()
     {
         if (_dragEntry == null) return;
+        if (_crossTarget != null && !_crossTarget.Settings.LockItems)
+        {
+            NativeMethods.GetCursorPos(out var pt);
+            var item = _dragEntry.Item;
+            _settings.Items.Remove(item);
+            _crossTarget.AcceptCrossDockItem(item, pt.X, pt.Y);
+            _crossTarget = null;
+            _dragEntry = null;
+            SaveAndRebuild();
+            return;
+        }
+        _crossTarget?.ClearCrossDockPreview();
+        _crossTarget = null;
         if (IsRemoveDrag())
         {
             StartPoof(_dragEntry.IconRect, _dragEntry.Icon);
@@ -329,22 +394,7 @@ public sealed partial class DockWindow
         _mouseV = v;
         _hovering = true;
 
-        _dropTarget = null;
-        var hit = HitTest(u);
-        bool hasFiles = e.Data.GetDataPresent(DataFormats.FileDrop);
-        if (hasFiles && hit != null && hit.Item.Kind == DockItemKind.App && !ShellDrop.IsVirtualTarget(hit.Item.Target))
-        {
-            // Middle 60% of an app icon = "open with"; edges = insert.
-            double rel = (u - hit.CurStart) / Math.Max(1, hit.CurLength);
-            if (rel > 0.2 && rel < 0.8) _dropTarget = hit;
-        }
-
-        _dropIndex = 0;
-        foreach (var en in _entries)
-        {
-            if (!en.IsPinned) break;
-            if (u > en.CurStart + en.CurLength / 2) _dropIndex++;
-        }
+        (_dropTarget, _dropIndex) = DropTargetAt(u, e.Data.GetDataPresent(DataFormats.FileDrop));
 
         e.Effects = _dropTarget != null ? DragDropEffects.Copy : _settings.LockItems ? DragDropEffects.None : DragDropEffects.Link;
         e.Handled = true;
@@ -355,35 +405,111 @@ public sealed partial class DockWindow
     {
         try
         {
-            var dropped = ShellDrop.Read(e.Data);
-            if (dropped.Count == 0) return;
-            if (_dropTarget != null)
-            {
-                var files = dropped.Where(d => d.IsFileSystem).Select(d => d.Target).ToArray();
-                if (files.Length > 0) AppLauncher.OpenWith(_dropTarget.Item, files);
-                StartBounce(_dropTarget);
-                return;
-            }
-            if (_settings.LockItems) return;
-
-            int index = Math.Clamp(_dropIndex, 0, _settings.Items.Count);
-            foreach (var d in dropped)
-            {
-                DockItem item;
-                if (!d.IsFileSystem)
-                    item = new DockItem { Kind = DockItemKind.App, Target = d.Target, Label = d.DisplayName }; // This PC, Control Panel, Store apps…
-                else if (Directory.Exists(d.Target))
-                    item = DockItem.Stack(d.Target);
-                else
-                    item = CreateAppItem(d.Target);
-                _settings.Items.Insert(index++, item);
-            }
-            SaveAndRebuild();
+            HandleDroppedItems(ShellDrop.Read(e.Data), _dropTarget, _dropIndex);
         }
         finally
         {
             EndExternalDrag();
             e.Handled = true;
+        }
+    }
+
+    /// <summary>
+    /// Shared by the OLE drop (normal rights) and WM_DROPFILES (admin mode) paths: open the files with
+    /// <paramref name="openWith"/>, or pin them at <paramref name="index"/>.
+    /// </summary>
+    private void HandleDroppedItems(List<ShellDropItem> dropped, DockEntry? openWith, int index)
+    {
+        if (dropped.Count == 0) return;
+        if (openWith != null)
+        {
+            var files = dropped.Where(d => d.IsFileSystem).Select(d => d.Target).ToArray();
+            if (files.Length > 0) AppLauncher.OpenWith(openWith.Item, files);
+            StartBounce(openWith);
+            return;
+        }
+        if (_settings.LockItems) return;
+
+        index = Math.Clamp(index < 0 ? _settings.Items.Count : index, 0, _settings.Items.Count);
+        foreach (var d in dropped)
+        {
+            DockItem item;
+            if (!d.IsFileSystem)
+                item = new DockItem { Kind = DockItemKind.App, Target = d.Target, Label = d.DisplayName }; // This PC, Control Panel, Store apps…
+            else if (Directory.Exists(d.Target))
+                item = DockItem.Stack(d.Target);
+            else
+                item = CreateAppItem(d.Target);
+            _settings.Items.Insert(index++, item);
+        }
+        SaveAndRebuild();
+    }
+
+    /// <summary>Where a drop at <paramref name="u"/> lands: an app to open files with, or an insertion index among pinned items.</summary>
+    private (DockEntry? openWith, int index) DropTargetAt(double u, bool hasFiles)
+    {
+        DockEntry? openWith = null;
+        var hit = HitTest(u);
+        if (hasFiles && hit != null && hit.Item.Kind == DockItemKind.App && !ShellDrop.IsVirtualTarget(hit.Item.Target))
+        {
+            // Middle 60% of an app icon = "open with"; edges = insert.
+            double rel = (u - hit.CurStart) / Math.Max(1, hit.CurLength);
+            if (rel > 0.2 && rel < 0.8) openWith = hit;
+        }
+        int index = 0;
+        foreach (var en in _entries)
+        {
+            if (!en.IsPinned) break;
+            if (u > en.CurStart + en.CurLength / 2) index++;
+        }
+        return (openWith, index);
+    }
+
+    // ---------------------------------------------------------------- admin mode: legacy file drop
+
+    /// <summary>
+    /// Windows blocks OLE drag-and-drop from Explorer (normal rights) into an elevated window. The older
+    /// WM_DROPFILES mechanism still works if the window accepts files and its message filter lets
+    /// WM_DROPFILES, WM_COPYDATA and WM_COPYGLOBALDATA through. The OLE target is revoked so Explorer
+    /// falls back to it. There's no drag-over feedback this way: the item lands where it's released.
+    /// </summary>
+    private void EnableElevatedFileDrop()
+    {
+        if (!Elevation.IsElevated || _hwnd == IntPtr.Zero) return;
+        foreach (var msg in new[] { NativeMethods.WM_DROPFILES, NativeMethods.WM_COPYDATA, NativeMethods.WM_COPYGLOBALDATA })
+            NativeMethods.ChangeWindowMessageFilterEx(_hwnd, msg, NativeMethods.MSGFLT_ALLOW, IntPtr.Zero);
+        _surface.AllowDrop = false;
+        NativeMethods.RevokeDragDrop(_hwnd);
+        NativeMethods.DragAcceptFiles(_hwnd, true);
+    }
+
+    private void OnWmDropFiles(IntPtr hDrop)
+    {
+        try
+        {
+            uint count = NativeMethods.DragQueryFile(hDrop, 0xFFFFFFFF, null, 0);
+            var dropped = new List<ShellDropItem>();
+            for (uint i = 0; i < count; i++)
+            {
+                uint len = NativeMethods.DragQueryFile(hDrop, i, null, 0);
+                var sb = new System.Text.StringBuilder((int)len + 1);
+                NativeMethods.DragQueryFile(hDrop, i, sb, (uint)sb.Capacity);
+                var f = sb.ToString();
+                dropped.Add(new ShellDropItem(f, Path.GetFileNameWithoutExtension(f.TrimEnd('\\')), true));
+            }
+            NativeMethods.DragQueryPoint(hDrop, out var pt);
+            NativeMethods.ClientToScreen(_hwnd, ref pt);
+            var (u, _) = ScreenToUV(pt.X, pt.Y);
+            var (openWith, index) = DropTargetAt(u, hasFiles: true);
+            HandleDroppedItems(dropped, openWith, index);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("File drop failed: " + ex.Message);
+        }
+        finally
+        {
+            NativeMethods.DragFinish(hDrop);
         }
     }
 
