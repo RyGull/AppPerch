@@ -401,9 +401,12 @@ public sealed partial class DockWindow
             if (e.Item.Kind != DockItemKind.Widget) continue;
             switch (e.Item.Widget)
             {
-                case WidgetKind.Cpu: needCpu = true; break;
-                case WidgetKind.Gpu: needGpu = true; break;
-                case WidgetKind.Memory: needMem = true; break;
+                case WidgetKind.Cpu: needCpu = true; needTemps |= Elevation.IsElevated; break;
+                case WidgetKind.Gpu: needGpu = true; needTemps |= Elevation.IsElevated; break;
+                case WidgetKind.Memory: needMem = true; needTemps |= Elevation.IsElevated; break;
+                case WidgetKind.CpuCombo: needCpu = true; needTemps = true; break;
+                case WidgetKind.GpuCombo: needGpu = true; needTemps = true; break;
+                case WidgetKind.MemoryCombo: needMem = true; needTemps = true; break;
                 case WidgetKind.RecycleBin: needBin = true; break;
                 case WidgetKind.Battery: needBattery = true; break;
                 case WidgetKind.CpuTemp:

@@ -239,6 +239,11 @@ public sealed partial class DockWindow
             case WidgetKind.CpuTemp:
             case WidgetKind.GpuTemp:
             case WidgetKind.MemoryTemp:
+            case WidgetKind.CpuCombo:
+            case WidgetKind.GpuCombo:
+            case WidgetKind.MemoryCombo:
+                if (entry.Item.Widget is WidgetKind.CpuCombo or WidgetKind.GpuCombo or WidgetKind.MemoryCombo)
+                    menu.Items.Add(Item("Task Manager", () => AppLauncher.Open("taskmgr.exe")));
                 menu.Items.Add(Item("Show in °F", () => { _settings.TemperatureFahrenheit = !_settings.TemperatureFahrenheit; SaveAndRebuild(); UpdateWidgets(); },
                     check: _settings.TemperatureFahrenheit));
                 menu.Items.Add(Item("Sensor settings…", () => App.Instance.ShowSettings(tab: "Widgets")));

@@ -212,7 +212,7 @@ public sealed partial class DockWindow : Window
         {
             double zoom = IconSize * (MaxScale - 1);
             double bounce = IconSize * 0.6;
-            double label = _settings.ShowLabels ? (IsHorizontal ? 34 : 260) : 8;
+            double label = _settings.ShowLabels ? (IsHorizontal ? 100 : 260) : 8; // room for multi-line widget cards
             return Math.Max(zoom, bounce) + label;
         }
     }

@@ -206,6 +206,9 @@ public sealed partial class DockWindow
             case WidgetKind.Network: AppLauncher.Open("ms-settings:network-status"); break;
             case WidgetKind.Cpu:
             case WidgetKind.Gpu:
+            case WidgetKind.CpuCombo:
+            case WidgetKind.GpuCombo:
+            case WidgetKind.MemoryCombo:
             case WidgetKind.Memory: AppLauncher.Open("taskmgr.exe"); break;
             case WidgetKind.RecycleBin: RecycleBin.Open(); break;
             case WidgetKind.Power: ShowContextMenu(entry); break;
@@ -224,17 +227,30 @@ public sealed partial class DockWindow
         }
     }
 
-    /// <summary>Opens the taskbar's date/time calendar flyout with its documented shortcut, Win+Alt+D.</summary>
+    /// <summary>
+    /// Opens the taskbar calendar. Windows 11: Win+N ("notification center and calendar", Microsoft's
+    /// shortcut list). Windows 10: Win+Alt+D (date/time flyout). The Windows key is an extended key and
+    /// must be sent with KEYEVENTF_EXTENDEDKEY or some builds ignore the combination.
+    /// </summary>
     private static void ShowCalendarFlyout()
     {
-        const byte VK_LWIN = 0x5B, VK_MENU = 0x12, VK_D = 0x44;
-        const uint KEYUP = 0x2;
-        NativeMethods.keybd_event(VK_LWIN, 0, 0, UIntPtr.Zero);
-        NativeMethods.keybd_event(VK_MENU, 0, 0, UIntPtr.Zero);
-        NativeMethods.keybd_event(VK_D, 0, 0, UIntPtr.Zero);
-        NativeMethods.keybd_event(VK_D, 0, KEYUP, UIntPtr.Zero);
-        NativeMethods.keybd_event(VK_MENU, 0, KEYUP, UIntPtr.Zero);
-        NativeMethods.keybd_event(VK_LWIN, 0, KEYUP, UIntPtr.Zero);
+        const byte VK_LWIN = 0x5B, VK_MENU = 0x12, VK_D = 0x44, VK_N = 0x4E;
+        const uint EXT = 0x1, KEYUP = 0x2;
+        bool win11 = SystemTheme.IsWindows11;
+        NativeMethods.keybd_event(VK_LWIN, 0x5B, EXT, UIntPtr.Zero);
+        if (win11)
+        {
+            NativeMethods.keybd_event(VK_N, 0x31, 0, UIntPtr.Zero);
+            NativeMethods.keybd_event(VK_N, 0x31, KEYUP, UIntPtr.Zero);
+        }
+        else
+        {
+            NativeMethods.keybd_event(VK_MENU, 0x38, 0, UIntPtr.Zero);
+            NativeMethods.keybd_event(VK_D, 0x20, 0, UIntPtr.Zero);
+            NativeMethods.keybd_event(VK_D, 0x20, KEYUP, UIntPtr.Zero);
+            NativeMethods.keybd_event(VK_MENU, 0x38, KEYUP, UIntPtr.Zero);
+        }
+        NativeMethods.keybd_event(VK_LWIN, 0x5B, EXT | KEYUP, UIntPtr.Zero);
     }
 
     // ---------------------------------------------------------------- reorder drag

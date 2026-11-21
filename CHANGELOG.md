@@ -3,6 +3,15 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [0.3.0] - 2026-11-21
+
+### Added
+- **Combined widgets**: CPU, GPU and Memory *(usage + temperature)*. Each has an outer ring for usage and an inner, colour-coded ring for temperature, the usage % in the middle, the temperature underneath, and a usage history graph behind.
+- **Hover detail cards** on every stats widget, showing everything for that component: CPU model, usage and temperature; GPU model, usage, temperature, hot spot and video memory in use; memory usage, GB used of total, and temperature; download and upload; the full date for the clock. When a temperature is missing, the card says why (needs admin mode, needs the PawnIO driver, or no sensor).
+
+### Fixed
+- Clicking the clock didn't open the calendar. On Windows 11 it now sends Win+N, which Microsoft documents as "notification center and calendar"; Windows 10 keeps Win+Alt+D. The simulated Windows key is now flagged as an extended key, which some builds require.
+
 ## [0.2.1] - 2026-11-21
 
 ### Added

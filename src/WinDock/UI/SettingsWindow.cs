@@ -620,8 +620,9 @@ public sealed class SettingsWindow : Window
             Check("Show temperatures in °F", () => _s.TemperatureFahrenheit, v => _s.TemperatureFahrenheit = v),
             Check("Show network speed in bits per second (Mb/s)", () => _s.NetworkBits, v => _s.NetworkBits = v),
             Header("Available widgets"),
-            Note("Clock (with AM/PM), CPU, GPU and memory usage, CPU / GPU / memory temperature, network up/down, Recycle Bin, " +
-                 "power, show desktop and battery. Add them from the Items tab or right-click the dock → Dock → Add widget."));
+            Note("Clock (with AM/PM), CPU / GPU / memory usage, CPU / GPU / memory temperature, combined usage + temperature " +
+                 "widgets for CPU, GPU and memory, network up/down, Recycle Bin, power, show desktop and battery. Hover any " +
+                 "stats widget for a detail card. Add them from the Items tab or right-click the dock → Dock → Add widget."));
     }
 
     private void UpdateSensorStatus()

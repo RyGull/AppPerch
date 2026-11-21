@@ -95,6 +95,9 @@ public static class WidgetRenderer
             case WidgetKind.GpuTemp: DrawTemp(dc, r, theme, s.GpuTemp, "GPU", 70, 83, s.Fahrenheit, pixelsPerDip); break;
             case WidgetKind.MemoryTemp: DrawTemp(dc, r, theme, s.MemoryTemp, "RAM", 55, 70, s.Fahrenheit, pixelsPerDip); break;
             case WidgetKind.Network: DrawNetwork(dc, r, theme, s, s.NetworkBits, pixelsPerDip); break;
+            case WidgetKind.CpuCombo: DrawCombo(dc, r, theme, s.Cpu, s.CpuTemp, "CPU", 70, 85, s, pixelsPerDip, s.CpuHistory); break;
+            case WidgetKind.GpuCombo: DrawCombo(dc, r, theme, s.Gpu, s.GpuTemp, "GPU", 70, 83, s, pixelsPerDip, s.GpuHistory); break;
+            case WidgetKind.MemoryCombo: DrawCombo(dc, r, theme, s.MemoryLoad, s.MemoryTemp, "RAM", 55, 70, s, pixelsPerDip, null); break;
         }
     }
 
@@ -114,6 +117,82 @@ public static class WidgetRenderer
         WidgetKind.Battery => s.Battery is { } b ? $"Battery {b.level:P0}{(b.charging ? " (charging)" : "")}" : "No battery",
         _ => item.DisplayName,
     };
+
+    /// <summary>Multi-line detail card shown when hovering a widget (first line is the title).</summary>
+    public static string HoverText(DockItem item, WidgetState s)
+    {
+        string Temp(double c) => double.IsNaN(c) ? "unavailable" + TempReason(s) : FormatTemp(c, s.Fahrenheit);
+        string Pct(double v) => double.IsNaN(v) ? "unavailable" : $"{v:P0}";
+        switch (item.Widget)
+        {
+            case WidgetKind.Cpu:
+            case WidgetKind.CpuTemp:
+            case WidgetKind.CpuCombo:
+                return $"CPU{(s.CpuName != null ? " – " + s.CpuName : "")}\nUsage  {Pct(s.Cpu)}\nTemperature  {Temp(s.CpuTemp)}";
+            case WidgetKind.Gpu:
+            case WidgetKind.GpuTemp:
+            case WidgetKind.GpuCombo:
+                var g = $"GPU{(s.GpuName != null ? " – " + s.GpuName : "")}\nUsage  {Pct(s.Gpu)} (busiest engine)\nTemperature  {Temp(s.GpuTemp)}";
+                if (!double.IsNaN(s.GpuHotSpot)) g += $"\nHot spot  {FormatTemp(s.GpuHotSpot, s.Fahrenheit)}";
+                if (s.GpuDedicatedBytes > 0) g += $"\nVideo memory  {s.GpuDedicatedBytes / 1073741824.0:0.0} GB in use";
+                return g;
+            case WidgetKind.Memory:
+            case WidgetKind.MemoryTemp:
+            case WidgetKind.MemoryCombo:
+                return $"Memory\nUsage  {Pct(s.MemoryLoad)} ({Gb(s.MemoryUsed)} of {Gb(s.MemoryTotal)})\nTemperature  {Temp(s.MemoryTemp)}";
+            case WidgetKind.Network:
+                return $"Network\nDownload  {NetworkMonitor.Format(s.NetDown, s.NetworkBits)}\nUpload  {NetworkMonitor.Format(s.NetUp, s.NetworkBits)}";
+            case WidgetKind.Clock:
+                return $"{s.Now.ToString("dddd", CultureInfo.CurrentCulture)}\n{s.Now.ToString("D", CultureInfo.CurrentCulture)}";
+            default:
+                return Tooltip(item, s);
+        }
+    }
+
+    private static string TempReason(WidgetState s) => s.SensorStatus switch
+    {
+        SensorStatus.NeedsAdmin or SensorStatus.Off when !Elevation.IsElevated => " (needs admin mode)",
+        SensorStatus.DriverMissing => " (needs PawnIO driver)",
+        SensorStatus.Starting => " (starting…)",
+        _ => "",
+    };
+
+    /// <summary>
+    /// Usage + temperature in one tile: outer 270° ring = usage, inner ring = temperature (colour-coded),
+    /// usage number in the middle, temperature underneath, label in the ring's gap.
+    /// </summary>
+    private static void DrawCombo(DrawingContext dc, Rect r, DockTheme theme, double usage, double celsius, string label,
+        double warm, double hot, WidgetState s, double ppd, List<double>? history)
+    {
+        Tile(dc, r, theme);
+        var fg = Fg(theme);
+        var track = new SolidColorBrush(Color.FromArgb(0x38, fg.R, fg.G, fg.B));
+        var center = new Point(r.Left + r.Width / 2, r.Top + r.Height / 2);
+        bool noUsage = double.IsNaN(usage), noTemp = double.IsNaN(celsius);
+        var loadColor = noUsage ? fg : usage > 0.9 ? Color.FromRgb(0xE8, 0x4B, 0x3C) : usage > 0.7 ? Color.FromRgb(0xF2, 0xA6, 0x1D) : theme.WidgetAcc;
+        var tempColor = noTemp ? fg : TempColor(celsius, warm, hot);
+
+        if (history is { Count: > 1 })
+        {
+            double max = 1;
+            Spark(dc, r, history, max, Color.FromArgb(0x30, loadColor.R, loadColor.G, loadColor.B));
+        }
+
+        double outerR = r.Width * 0.38, outerT = r.Width * 0.075;
+        double innerR = r.Width * 0.27, innerT = r.Width * 0.055;
+        Pen P(Brush b, double t) => new(b, t) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        DrawGaugeArc(dc, center, outerR, 1, P(track, outerT));
+        DrawGaugeArc(dc, center, innerR, 1, P(track, innerT));
+        if (!noUsage) DrawGaugeArc(dc, center, outerR, Math.Clamp(usage, 0.01, 1), P(new SolidColorBrush(loadColor), outerT));
+        if (!noTemp) DrawGaugeArc(dc, center, innerR, Math.Clamp((celsius - 20) / 80, 0.02, 1), P(new SolidColorBrush(tempColor), innerT));
+
+        string pct = noUsage ? "–" : $"{usage * 100:0}%";
+        Centered(dc, Text(pct, r.Height * 0.16, fg, FontWeights.SemiBold, ppd), center.X, center.Y - r.Height * 0.055);
+        string t = noTemp ? "–°" : s.Fahrenheit ? $"{celsius * 9 / 5 + 32:0}°" : $"{celsius:0}°";
+        Centered(dc, Text(t, r.Height * 0.12, noTemp ? Color.FromArgb(0x90, fg.R, fg.G, fg.B) : tempColor, FontWeights.SemiBold, ppd),
+            center.X, center.Y + r.Height * 0.09);
+        Centered(dc, Text(label, r.Height * 0.1, fg, FontWeights.Normal, ppd), center.X, r.Bottom - r.Height * 0.12);
+    }
 
     private static string TempTip(string what, double c, WidgetState s, string? name)
     {
