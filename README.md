@@ -9,11 +9,12 @@ A modern, customisable application dock for Windows 10 and 11, inspired by Rocke
 - **Magnifying dock** on any screen edge and monitor, with smooth or parabolic zoom, adjustable size, spacing, zoom amount and speed.
 - **Running apps**: indicators, window-count badges, unpinned apps shown automatically, click to focus or minimize, window cycling, and **live window previews**.
 - **Stacks**: pin a folder and it pops out as a grid, fan or list. Drag files out of it.
-- **Widgets**: clock (AM/PM, opens the calendar), CPU / GPU / RAM usage, CPU / GPU / RAM temperature, combined usage + temperature widgets with hover detail cards, network up/down, RAM, Recycle Bin, power menu, show desktop, battery.
+- **Widgets**: clock (AM/PM, opens the calendar), CPU / GPU / RAM usage, CPU / GPU / RAM temperature, combined usage + temperature widgets with hover detail cards, network up/down, Snipping Tool, RAM, Recycle Bin, power menu, show desktop, battery.
 - **Themes**: acrylic, Mica, blur, solid, gradient + reflection, or none. Follows Windows light/dark mode and the accent colour. Themes are JSON files you can share.
 - **Multiple docks**: e.g. top and bottom, each with its own items and look.
 - **Bring to front on hover** when the dock sits behind windows.
 - **Auto-hide**: auto-hide, hide when a window overlaps, or reserve screen space like the taskbar. Hides behind full-screen apps.
+- **Add from installed apps**: pick any Start-menu app, Store apps included.
 - **Drag & drop**: reorder, drag off to remove, drop from Explorer to pin, drop files onto an app to open them with it.
 - Global show/hide hotkey, tray icon, start with Windows, and settings export/import.
 

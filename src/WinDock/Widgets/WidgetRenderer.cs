@@ -36,6 +36,9 @@ public sealed class WidgetState
         if (GpuHistory.Count > 30) GpuHistory.RemoveAt(0);
     }
 
+    public ImageSource? SnipIcon { get; set; }
+    public bool SnipIconTried { get; set; }
+
     /// <summary>Recycle-bin "emptied" animation progress 0..1, or -1 when idle (set per frame).</summary>
     public double BinAnim { get; set; } = -1;
     /// <summary>Unit vector pointing away from the docked screen edge (set per frame).</summary>
@@ -80,7 +83,7 @@ public static class WidgetRenderer
     public static void Draw(DrawingContext dc, DockEntry e, Rect r, DockTheme theme, WidgetState s, double pixelsPerDip)
     {
         // A custom icon overrides the built-in drawing (except live text widgets).
-        if (e.Icon != null && e.Item.Widget is WidgetKind.RecycleBin or WidgetKind.Power or WidgetKind.ShowDesktop)
+        if (e.Icon != null && e.Item.Widget is WidgetKind.RecycleBin or WidgetKind.Power or WidgetKind.ShowDesktop or WidgetKind.Snip)
         {
             dc.DrawImage(e.Icon, r);
             return;
@@ -102,6 +105,7 @@ public static class WidgetRenderer
             case WidgetKind.Network: DrawNetwork(dc, r, theme, s, s.NetworkBits, pixelsPerDip); break;
             case WidgetKind.CpuCombo: DrawCombo(dc, r, theme, s.Cpu, s.CpuTemp, "CPU", 70, 85, s, pixelsPerDip, s.CpuHistory); break;
             case WidgetKind.GpuCombo: DrawCombo(dc, r, theme, s.Gpu, s.GpuTemp, "GPU", 70, 83, s, pixelsPerDip, s.GpuHistory); break;
+            case WidgetKind.Snip: DrawSnip(dc, r, theme, s); break;
             case WidgetKind.MemoryCombo: DrawCombo(dc, r, theme, s.MemoryLoad, s.MemoryTemp, "RAM", 55, 70, s, pixelsPerDip, null); break;
         }
     }
@@ -515,6 +519,37 @@ public static class WidgetRenderer
         g.Freeze();
         dc.DrawGeometry(null, pen, g);
         dc.DrawLine(pen, new Point(c.X, c.Y - radius * 1.15), new Point(c.X, c.Y - radius * 0.25));
+    }
+
+    /// <summary>Snipping Tool's own icon when the shell provides it, otherwise a drawn pair of scissors.</summary>
+    private static void DrawSnip(DrawingContext dc, Rect r, DockTheme theme, WidgetState s)
+    {
+        if (!s.SnipIconTried)
+        {
+            s.SnipIconTried = true;
+            s.SnipIcon = IconService.GetShellItemImage(@"shell:AppsFolder\Microsoft.ScreenSketch_8wekyb3d8bbwe!App");
+        }
+        if (s.SnipIcon != null)
+        {
+            dc.DrawImage(s.SnipIcon, r);
+            return;
+        }
+
+        Tile(dc, r, theme);
+        var acc = theme.WidgetAcc;
+        var fg = Fg(theme);
+        var blade = new Pen(new SolidColorBrush(fg), r.Width * 0.06) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        var ring = new Pen(new SolidColorBrush(acc), r.Width * 0.055);
+        double cx = r.Left + r.Width / 2;
+        var pivot = new Point(cx, r.Top + r.Height * 0.5);
+        // Two blades crossing at the pivot, opening towards the top.
+        dc.DrawLine(blade, new Point(cx - r.Width * 0.16, r.Top + r.Height * 0.66), new Point(cx + r.Width * 0.2, r.Top + r.Height * 0.2));
+        dc.DrawLine(blade, new Point(cx + r.Width * 0.16, r.Top + r.Height * 0.66), new Point(cx - r.Width * 0.2, r.Top + r.Height * 0.2));
+        dc.DrawEllipse(new SolidColorBrush(fg), null, pivot, r.Width * 0.035, r.Width * 0.035);
+        // Finger rings.
+        double ringR = r.Width * 0.1;
+        dc.DrawEllipse(null, ring, new Point(cx - r.Width * 0.2, r.Top + r.Height * 0.74), ringR, ringR);
+        dc.DrawEllipse(null, ring, new Point(cx + r.Width * 0.2, r.Top + r.Height * 0.74), ringR, ringR);
     }
 
     private static void DrawShowDesktop(DrawingContext dc, Rect r, DockTheme theme)

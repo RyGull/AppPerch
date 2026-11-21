@@ -519,7 +519,8 @@ public sealed class SettingsWindow : Window
         var left = new DockPanel { Margin = new Thickness(12) };
         var tools = new StackPanel();
         tools.Children.Add(Buttons(
-            Btn("Add app…", () => { _dock.AddApplication(InsertIndex()); RefreshItemList(true); }),
+            Btn("Installed app…", () => { _dock.AddFromInstalledApps(InsertIndex()); }),
+            Btn("App file…", () => { _dock.AddApplication(InsertIndex()); RefreshItemList(true); }),
             Btn("Add stack…", () => { _dock.AddStack(InsertIndex()); RefreshItemList(true); }),
             Btn("Separator", () => InsertItem(new DockItem { Kind = DockItemKind.Separator }))));
         var widgetRow = new StackPanel { Orientation = Orientation.Horizontal };

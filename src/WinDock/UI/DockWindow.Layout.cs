@@ -130,7 +130,8 @@ public sealed partial class DockWindow
         if (item.Target != null && IsStoreTarget(item.Target))
         {
             var aumid = item.Target.Substring(@"shell:AppsFolder\".Length);
-            return _tracker.Windows.Where(w => string.Equals(_tracker.AumidFor(w), aumid, StringComparison.OrdinalIgnoreCase));
+            return _tracker.Windows.Where(w => string.Equals(_tracker.AumidFor(w), aumid, StringComparison.OrdinalIgnoreCase)
+                || (item.MatchPath != null && string.Equals(w.ExePath, item.MatchPath, StringComparison.OrdinalIgnoreCase)));
         }
         return _tracker.WindowsFor(item.MatchPath);
     }

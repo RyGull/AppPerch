@@ -254,6 +254,22 @@ public sealed partial class DockWindow
                     check: _settings.NetworkBits));
                 menu.Items.Add(Item("Network settings", () => AppLauncher.Open("ms-settings:network-status")));
                 break;
+            case WidgetKind.Snip:
+                menu.Items.Add(Item("New snip", StartSnip));
+                menu.Items.Add(Item("Snip in 3 seconds", () =>
+                {
+                    var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+                    t.Tick += (_, _) => { t.Stop(); StartSnip(); };
+                    t.Start();
+                }));
+                menu.Items.Add(Item("Snip in 10 seconds", () =>
+                {
+                    var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+                    t.Tick += (_, _) => { t.Stop(); StartSnip(); };
+                    t.Start();
+                }));
+                menu.Items.Add(Item("Open Snipping Tool", OpenSnippingTool));
+                break;
             case WidgetKind.Battery:
                 menu.Items.Add(Item("Power & battery settings", () => AppLauncher.Open("ms-settings:batterysaver")));
                 break;
@@ -274,7 +290,8 @@ public sealed partial class DockWindow
             .ToArray();
 
         var dock = Sub("Dock",
-            Item("Add application…", () => AddApplication(insertAt), enabled: !_settings.LockItems),
+            Item("Add from installed apps…", () => AddFromInstalledApps(insertAt), enabled: !_settings.LockItems),
+            Item("Add application file…", () => AddApplication(insertAt), enabled: !_settings.LockItems),
             Item("Add folder stack…", () => AddStack(insertAt), enabled: !_settings.LockItems),
             Sub("Add system location", ShellDrop.SystemLocations
                 .Select(l => (Control)Item(l.Name, () => Insert(insertAt, new DockItem { Kind = DockItemKind.App, Target = l.Target, Label = l.Name }),
@@ -325,6 +342,25 @@ public sealed partial class DockWindow
         _settings.AutoHide = mode;
         _settings.Save();
         ApplySettings();
+    }
+
+    /// <summary>Opens the installed-apps picker (Start → All apps, Store apps included).</summary>
+    public void AddFromInstalledApps(int index = -1)
+    {
+        int insertAt = index < 0 ? _settings.Items.Count : index;
+        var picker = new AppPickerWindow(app =>
+        {
+            var item = new DockItem
+            {
+                Kind = DockItemKind.App,
+                Target = app.Target,
+                Label = app.Name,
+                MatchPath = app.ExePath,
+            };
+            _settings.Items.Insert(Math.Clamp(insertAt++, 0, _settings.Items.Count), item);
+            SaveAndRebuild();
+        }, _settings.Items.Where(i => i.Target != null).Select(i => i.Target!));
+        picker.Show();
     }
 
     public void AddApplication(int index = -1)

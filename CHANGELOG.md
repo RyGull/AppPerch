@@ -3,9 +3,11 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
-## [Unreleased]
+## [0.5.0] - 2026-11-21
 
 ### Added
+- **Add from installed apps…** (right-click → Dock, or Settings → Items → *Installed app…*). It lists everything in Start → All apps, including Store apps, which have no file or shortcut to drag, with search and icons. Click an app to add it; the window stays open for adding several. Desktop apps added this way still show running indicators, because their exe is resolved from the Start-menu entry.
+- **Snipping Tool widget**. Click to start a snip (Win+Shift+S); right-click for a snip in 3 or 10 seconds, or to open Snipping Tool. It uses the Snipping Tool's own icon where available.
 - **Recycle Bin empty animation**: when the bin empties (from the dock's menu or from Explorer), the dock icon rattles, scraps of paper burst out and fade, and it settles as the empty bin.
 - **"Poof" remove effect**: when an icon is dragged off the dock (or removed from its right-click menu), it swells and fades while a puff of smoke bursts out where it was released, a clear sign the item was deleted.
 

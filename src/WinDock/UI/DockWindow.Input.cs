@@ -204,6 +204,7 @@ public sealed partial class DockWindow
             case WidgetKind.GpuTemp:
             case WidgetKind.MemoryTemp: ShowContextMenu(entry); break;
             case WidgetKind.Network: AppLauncher.Open("ms-settings:network-status"); break;
+            case WidgetKind.Snip: StartSnip(); break;
             case WidgetKind.Cpu:
             case WidgetKind.Gpu:
             case WidgetKind.CpuCombo:
@@ -234,22 +235,36 @@ public sealed partial class DockWindow
     /// </summary>
     private static void ShowCalendarFlyout()
     {
-        const byte VK_LWIN = 0x5B, VK_MENU = 0x12, VK_D = 0x44, VK_N = 0x4E;
+        const byte VK_MENU = 0x12, VK_D = 0x44, VK_N = 0x4E;
+        if (SystemTheme.IsWindows11) SendWinCombo(VK_N);
+        else SendWinCombo(VK_MENU, VK_D);
+    }
+
+    /// <summary>Starts a screen snip with Win+Shift+S, the standard snipping shortcut on Windows 10 and 11.</summary>
+    public static void StartSnip()
+    {
+        const byte VK_SHIFT = 0x10, VK_S = 0x53;
+        SendWinCombo(VK_SHIFT, VK_S);
+    }
+
+    public static void OpenSnippingTool()
+    {
+        // Snipping Tool's package app ID on Windows 10/11; snippingtool.exe as a fallback.
+        if (!Elevation.ShellExecuteUnelevated("explorer.exe", @"shell:AppsFolder\Microsoft.ScreenSketch_8wekyb3d8bbwe!App", null))
+            AppLauncher.Open(@"shell:AppsFolder\Microsoft.ScreenSketch_8wekyb3d8bbwe!App");
+    }
+
+    /// <summary>
+    /// Presses Win + the given keys and releases them in reverse order. The Windows key is an extended
+    /// key and must be sent with KEYEVENTF_EXTENDEDKEY, or some builds ignore the combination.
+    /// </summary>
+    private static void SendWinCombo(params byte[] keys)
+    {
+        const byte VK_LWIN = 0x5B;
         const uint EXT = 0x1, KEYUP = 0x2;
-        bool win11 = SystemTheme.IsWindows11;
         NativeMethods.keybd_event(VK_LWIN, 0x5B, EXT, UIntPtr.Zero);
-        if (win11)
-        {
-            NativeMethods.keybd_event(VK_N, 0x31, 0, UIntPtr.Zero);
-            NativeMethods.keybd_event(VK_N, 0x31, KEYUP, UIntPtr.Zero);
-        }
-        else
-        {
-            NativeMethods.keybd_event(VK_MENU, 0x38, 0, UIntPtr.Zero);
-            NativeMethods.keybd_event(VK_D, 0x20, 0, UIntPtr.Zero);
-            NativeMethods.keybd_event(VK_D, 0x20, KEYUP, UIntPtr.Zero);
-            NativeMethods.keybd_event(VK_MENU, 0x38, KEYUP, UIntPtr.Zero);
-        }
+        foreach (var k in keys) NativeMethods.keybd_event(k, 0, 0, UIntPtr.Zero);
+        for (int i = keys.Length - 1; i >= 0; i--) NativeMethods.keybd_event(keys[i], 0, KEYUP, UIntPtr.Zero);
         NativeMethods.keybd_event(VK_LWIN, 0x5B, EXT | KEYUP, UIntPtr.Zero);
     }
 
