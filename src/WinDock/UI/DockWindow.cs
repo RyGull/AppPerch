@@ -354,12 +354,15 @@ public sealed partial class DockWindow : Window
     private void UpdateHideTarget(bool inZone, bool onMonitor, double u, double v)
     {
         var fg = NativeMethods.GetForegroundWindow();
-        _fullscreenActive = _settings.HideOnFullscreen && IsFullscreen(fg);
+        UpdateFullscreenState(_settings.HideOnFullscreen && IsFullscreen(fg));
 
         bool hide;
         if (_userHidden) hide = true;
         else if (KeepOpen) hide = false;
-        else if (_fullscreenActive) hide = AutoHideDecision(inZone, onMonitor, u, v);
+        // Full-screen app (video, game, presentation): stay out of the way entirely, like the taskbar does.
+        // Mouse reveals are off here because a player's controls sit exactly where the dock's edge trigger is.
+        // The show/hide hotkey still brings the dock up until full screen ends.
+        else if (_fullscreenActive) hide = !_fullscreenOverride;
         else
         {
             switch (_settings.AutoHide)
@@ -451,6 +454,13 @@ public sealed partial class DockWindow : Window
             if (_raised) Lower();
             return;
         }
+        if (_fullscreenActive)
+        {
+            // Never pop over a full-screen app from the mouse; only the hotkey override raises it.
+            _raiseCandidateSince = -1;
+            if (_raised && !_fullscreenOverride && !KeepOpen) Lower();
+            return;
+        }
         // While the dock is behind a window, "over the dock" is just the bottom strip of that window, where
         // people work (text boxes, scrollbars). By default only the screen edge raises it, like auto-hide's
         // reveal; once raised, ordinary hovering keeps it in front.
@@ -500,8 +510,43 @@ public sealed partial class DockWindow : Window
         _backdrop.Restack(_hwnd, topmost: false);
     }
 
+    // ---------------------------------------------------------------- full-screen detection
+
+    private bool _fullscreenOverride;
+    private bool _fullscreenCandidate;
+    private double _fullscreenCandidateSince;
+
+    /// <summary>
+    /// Debounced: the raw full-screen test has to hold for a moment before the dock reacts, so a player's
+    /// overlay controls or a brief focus change can't make the dock flicker in and out.
+    /// </summary>
+    private void UpdateFullscreenState(bool raw)
+    {
+        if (raw != _fullscreenCandidate)
+        {
+            _fullscreenCandidate = raw;
+            _fullscreenCandidateSince = Now;
+        }
+        double settle = raw ? 0.25 : 0.6; // hide quickly, come back a little more cautiously
+        if (_fullscreenActive != _fullscreenCandidate && Now - _fullscreenCandidateSince >= settle)
+        {
+            _fullscreenActive = _fullscreenCandidate;
+            if (!_fullscreenActive) _fullscreenOverride = false;
+            else if (_raised) Lower();
+        }
+    }
+
     public void ToggleUserHidden()
     {
+        if (_fullscreenActive)
+        {
+            // Over a full-screen app the hotkey shows the dock (in front) until full screen ends.
+            _fullscreenOverride = !_fullscreenOverride;
+            if (_fullscreenOverride && !_raised && _settings.Layer != DockLayer.Topmost) Raise();
+            if (!_fullscreenOverride && _raised) Lower();
+            RequestFrame();
+            return;
+        }
         _userHidden = !_userHidden;
         _hideTarget = _userHidden ? 1 : 0;
         RequestFrame();

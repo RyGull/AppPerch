@@ -3,6 +3,14 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [0.5.4] - 2026-11-21
+
+### Fixed
+- **The dock flickered and popped over full-screen video** (seen with Telegram). The dock sits at the bottom of the work area, which full-screen apps don't change, so its edge trigger landed on the player's seek bar and controls. Moving to the controls revealed and raised the dock, and moving away hid it again. Now:
+  - Over a full-screen app the dock stays hidden and the mouse never brings it up, like the Windows taskbar.
+  - The show/hide hotkey (default Ctrl+Alt+D) shows it on top until full screen ends.
+  - Full-screen detection has to hold briefly before the dock reacts, so overlay controls fading in and out can't make it flicker.
+
 ## [0.5.3] - 2026-11-21
 
 ### Fixed

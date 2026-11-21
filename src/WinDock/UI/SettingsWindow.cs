@@ -332,6 +332,8 @@ public sealed class SettingsWindow : Window
             SliderRow("Hide delay (ms)", 0, 3000, 50, () => _s.HideDelayMs, v => _s.HideDelayMs = (int)v),
             SliderRow("Show delay (ms)", 0, 1500, 25, () => _s.ShowDelayMs, v => _s.ShowDelayMs = (int)v),
             Check("Hide while a full-screen app is in front", () => _s.HideOnFullscreen, v => _s.HideOnFullscreen = v),
+            Note("Over full-screen video, games and slideshows the dock stays hidden and the mouse won't bring it up. " +
+                 "Press the show/hide hotkey (General → Keyboard) to show it until full screen ends."),
             Header("Running apps"),
             Check("Show running apps that aren't pinned", () => _s.ShowRunningApps, v => _s.ShowRunningApps = v),
             Check("Clicking the active app minimizes it", () => _s.ClickActiveToMinimize, v => _s.ClickActiveToMinimize = v),
