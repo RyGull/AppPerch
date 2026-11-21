@@ -72,6 +72,8 @@ public sealed class DockSettings
     public double ZoomRange { get; set; } = 2.5;
     /// <summary>Easing speed of zoom animation (0.05 slow .. 1 instant).</summary>
     public double AnimationSpeed { get; set; } = 0.35;
+    /// <summary>Grow the shelf with magnified icons (macOS-style). Off keeps the shelf still, which avoids blur-window lag.</summary>
+    public bool StretchShelfOnZoom { get; set; }
     public bool ShowLabels { get; set; } = true;
     public bool ShowIndicators { get; set; } = true;
     public bool ShowWindowCountBadge { get; set; } = true;

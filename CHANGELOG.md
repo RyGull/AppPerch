@@ -3,6 +3,17 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [0.1.1] - 2026-11-21
+
+### Fixed
+- Jittery, wobbly magnification. The cursor is now sampled every frame instead of 30 times a second, and icon sizes follow the cursor directly. Only zooming in and out is eased, so sizes and positions no longer disagree mid-motion.
+- Icons jumped when the cursor crossed the right-hand end of the dock.
+- The blurred (Acrylic/Mica/Blur) shelf trailed the icons because its window was resized every frame. The shelf now keeps its resting size by default; *Settings → Appearance → Stretch the shelf while magnifying* restores the growing shelf.
+- Lower GPU/CPU load: the transparent dock window is now sized to the dock instead of spanning the whole screen edge, so far less is copied to the screen each frame.
+
+### Changed
+- Releases are published as normal releases instead of pre-releases.
+
 ## [0.1.0] - 2026-11-20
 
 First preview release. Built and compiled on Linux; not yet run-tested on Windows.

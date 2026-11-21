@@ -97,5 +97,4 @@ jobs:
           $notes = & pwsh -NoProfile -File scripts/release-notes.ps1 -Version $env:VERSION
           $notesFile = Join-Path $env:RUNNER_TEMP notes.md
           Set-Content -Path $notesFile -Value $notes -Encoding utf8
-          $pre = if ($env:VERSION.StartsWith('0.')) { '--prerelease' } else { '--latest' }
-          gh release create $env:TAG (Get-ChildItem dist).FullName --target $env:GITHUB_SHA --title "WinDock $env:TAG" --notes-file $notesFile $pre
+          gh release create $env:TAG (Get-ChildItem dist).FullName --target $env:GITHUB_SHA --title "WinDock $env:TAG" --notes-file $notesFile --latest

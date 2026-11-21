@@ -90,6 +90,7 @@ public sealed partial class DockWindow
         _entries.AddRange(list);
         _firstBuild = false;
         RefreshStackPreviews(force: false);
+        if (Math.Abs(DesiredLength() - WindowLength) > 0.5) PositionWindow();
         RequestFrame();
     }
 
@@ -135,13 +136,27 @@ public sealed partial class DockWindow
         if (!active) StopRendering();
     }
 
-    /// <summary>Advances animation and lays the dock out. Returns true while anything is still moving.</summary>
+    /// <summary>
+    /// Advances animation and lays the dock out. Returns true while anything is still moving.
+    /// Icon sizes are a direct function of the cursor position sampled this frame; only the overall
+    /// "zoom presence" (entering / leaving the dock) is eased. Easing each icon separately while the
+    /// row is anchored to a live cursor makes sizes and positions disagree, which shows as wobble.
+    /// </summary>
     private bool Step(double dt)
     {
         bool moving = false;
         double S = IconSize, SP = _settings.IconSpacing;
-        double len = SurfaceLength;
+        double len = WindowLength;
         if (len <= 0) return false;
+
+        // Sample the cursor every frame (the 30 Hz poll timer would make the row step).
+        if ((_hovering || _dragEntry != null) && !_externalDragActive && NativeMethods.GetCursorPos(out var pt))
+        {
+            var (mu, mv) = ScreenToUV(pt.X, pt.Y);
+            if (Math.Abs(mu - _mouseU) > 0.01 || Math.Abs(mv - _mouseV) > 0.01) _lastMouseMove = Now;
+            _mouseU = mu;
+            _mouseV = mv;
+        }
 
         // hide / show slide
         if (Math.Abs(_hideProgress - _hideTarget) > 0.0005)
@@ -153,7 +168,7 @@ public sealed partial class DockWindow
             moving = true;
         }
 
-        // rest layout
+        // rest layout, centred in the (dock-sized) window
         double total = 0;
         foreach (var e in _entries)
         {
@@ -162,16 +177,13 @@ public sealed partial class DockWindow
                 e.Appear = Math.Min(1, e.Appear + dt * 5);
                 moving = true;
             }
-            e.RestLength = (e.IsSeparator ? Math.Max(2, S * 0.16) + SP : S) * EaseOut(e.Appear);
+            e.RestLength = RestLengthOf(e) * EaseOut(e.Appear);
             total += e.RestLength;
         }
         if (_entries.Count > 1) total += SP * (_entries.Count - 1);
         if (_entries.Count == 0) total = S;
 
-        double start = (len - total) / 2 + _settings.CenterOffsetPercent / 100.0 * len;
-        double min = Pad + 4, max = len - total - Pad - 4;
-        start = max >= min ? Math.Clamp(start, min, max) : (len - total) / 2;
-
+        double start = (len - total) / 2;
         double x = start;
         foreach (var e in _entries)
         {
@@ -181,30 +193,30 @@ public sealed partial class DockWindow
         _restSpanStart = start - Pad;
         _restSpanEnd = start + total + Pad;
 
-        // zoom targets
+        // global zoom presence: 0 = at rest, 1 = fully magnified
         bool zoom = _hovering && _dragEntry == null && _menuOpenCount == 0 && MaxScale > 1.001 && !_externalDragActive;
+        double presenceTarget = zoom ? 1 : 0;
+        if (Math.Abs(_zoomPresence - presenceTarget) > 0.001)
+        {
+            double k = 1 - Math.Pow(1 - _settings.AnimationSpeed, dt * 60);
+            _zoomPresence += (presenceTarget - _zoomPresence) * k;
+            moving = true;
+        }
+        else _zoomPresence = presenceTarget;
+
         if (_hovering) _anchorU = _mouseU;
         double unit = S + SP;
         foreach (var e in _entries)
         {
-            double target = 1;
-            if (zoom && !e.IsSeparator)
+            double f = 0;
+            if (!e.IsSeparator && MaxScale > 1.001)
             {
                 double center = e.RestStart + e.RestLength / 2;
-                double d = Math.Abs(_mouseU - center) / unit / _settings.ZoomRange;
-                double f = d >= 1 ? 0 : _settings.Zoom == ZoomStyle.Parabolic ? 1 - d * d : (Math.Cos(Math.PI * d) + 1) / 2;
-                target = 1 + (MaxScale - 1) * f;
+                double d = Math.Abs(_anchorU - center) / unit / _settings.ZoomRange;
+                f = d >= 1 ? 0 : _settings.Zoom == ZoomStyle.Parabolic ? 1 - d * d : (Math.Cos(Math.PI * d) + 1) / 2;
             }
-            e.TargetScale = target;
-
-            double k = 1 - Math.Pow(1 - _settings.AnimationSpeed, dt * 60);
-            double diff = e.TargetScale - e.Scale;
-            if (Math.Abs(diff) < 0.0015) e.Scale = e.TargetScale;
-            else
-            {
-                e.Scale += diff * k;
-                moving = true;
-            }
+            e.TargetScale = 1 + (MaxScale - 1) * f;
+            e.Scale = 1 + (e.TargetScale - 1) * _zoomPresence;
 
             if (e.BounceUntil > Now) moving = true;
             else if (e.BounceUntil > 0) e.BounceUntil = -1;
@@ -233,17 +245,18 @@ public sealed partial class DockWindow
                 for (int i = 0; i < _entries.Count; i++)
                 {
                     var e = _entries[i];
-                    double slot = e.RestLength + SP;
+                    double gap = i < _entries.Count - 1 ? SP : 0; // the last slot has no trailing gap
+                    double slot = e.RestLength + gap;
                     if (a < e.RestStart + slot || i == _entries.Count - 1)
                     {
                         double t = Math.Clamp((a - e.RestStart) / slot, 0, 1);
-                        double p = cur[i] + t * (e.CurLength + SP);
+                        double p = cur[i] + t * (e.CurLength + gap);
                         offset = a - p;
                         break;
                     }
                 }
             }
-            offset = Math.Clamp(offset, Pad + 2, Math.Max(Pad + 2, len - curTotal - Pad - 2));
+            offset = Math.Clamp(offset, 2, Math.Max(2, len - curTotal - 2));
         }
 
         double hideShift = _hideProgress * (EdgeGap + ShelfThickness + 6);
@@ -257,13 +270,45 @@ public sealed partial class DockWindow
             e.IconRect = UVRect(e.CurStart + (e.CurLength - size) / 2, iconBase + lift, size, size);
         }
 
-        _shelfStartU = (_entries.Count > 0 ? _entries[0].CurStart : offset) - Pad;
-        _shelfEndU = (_entries.Count > 0 ? _entries[^1].CurStart + _entries[^1].CurLength : offset + S) + Pad;
+        _rowStartU = (_entries.Count > 0 ? _entries[0].CurStart : offset) - Pad;
+        _rowEndU = (_entries.Count > 0 ? _entries[^1].CurStart + _entries[^1].CurLength : offset + S) + Pad;
+
+        // The shelf stays at its resting size unless the user opts in: resizing it every frame makes
+        // the separate DWM blur window trail the icons.
+        bool stretch = _settings.StretchShelfOnZoom;
+        _shelfStartU = stretch ? _rowStartU : _restSpanStart;
+        _shelfEndU = stretch ? _rowEndU : _restSpanEnd;
 
         // shelf rect at rest (used for "intelligent" hide overlap tests)
         _shelfScreenRect = ToScreen(UVRect(_restSpanStart, EdgeGap, _restSpanEnd - _restSpanStart, ShelfThickness));
 
+        // Keep frames coming briefly after the cursor stops so motion never falls back to poll rate.
+        if (_hovering && Now - _lastMouseMove < 0.4) moving = true;
+
         return moving || _dragEntry != null;
+    }
+
+    private double _zoomPresence;
+    private double _lastMouseMove;
+    private double _rowStartU, _rowEndU;
+
+    private double RestLengthOf(DockEntry e) => e.IsSeparator ? Math.Max(2, IconSize * 0.16) + _settings.IconSpacing : IconSize;
+
+    /// <summary>
+    /// Length of the dock window along the edge (DIPs): the resting row plus the most it can grow
+    /// while magnified. Keeping the layered window this small instead of spanning the whole edge cuts
+    /// the per-frame copy WPF makes for transparent windows by several times.
+    /// </summary>
+    private double DesiredLength()
+    {
+        double S = IconSize, SP = _settings.IconSpacing;
+        double total = 0;
+        foreach (var e in _entries) total += RestLengthOf(e);
+        total += SP * Math.Max(0, _entries.Count - 1);
+        if (_entries.Count == 0) total = S;
+        double growth = MaxScale > 1.001 ? S * (MaxScale - 1) * (2 * _settings.ZoomRange + 1) : 0;
+        double label = IsHorizontal && _settings.ShowLabels ? 160 : 0; // room for a label wider than an end icon
+        return total + 2 * Pad + growth + label + 16;
     }
 
     private static double EaseOut(double t) => 1 - Math.Pow(1 - Math.Clamp(t, 0, 1), 3);
@@ -291,8 +336,8 @@ public sealed partial class DockWindow
         double zoneV = _hovering
             ? EdgeGap + Pad + IconSize * MaxScale + 10
             : EdgeGap + ShelfThickness;
-        double s0 = Math.Min(_restSpanStart, _shelfStartU) - 4;
-        double s1 = Math.Max(_restSpanEnd, _shelfEndU) + 4;
+        double s0 = Math.Min(_restSpanStart, _rowStartU) - 4;
+        double s1 = Math.Max(_restSpanEnd, _rowEndU) + 4;
         return u >= s0 && u <= s1 && v >= -1 && v <= zoneV;
     }
 

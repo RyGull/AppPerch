@@ -228,13 +228,20 @@ public sealed partial class DockWindow : Window
         if (_appBarRegistered) NegotiateAppBar();
 
         var area = LayoutArea();
-        int thick = (int)Math.Ceiling(WindowThickness * _monitor.Scale);
+        double scale = _monitor.Scale;
+        int thick = (int)Math.Ceiling(WindowThickness * scale);
+        bool horiz = IsHorizontal;
+        int areaStart = horiz ? area.Left : area.Top;
+        int areaLen = horiz ? area.Width : area.Height;
+        int len = Math.Min(areaLen, (int)Math.Ceiling(DesiredLength() * scale));
+        double center = areaStart + areaLen / 2.0 + _settings.CenterOffsetPercent / 100.0 * areaLen;
+        int s0 = Math.Clamp((int)Math.Round(center - len / 2.0), areaStart, areaStart + areaLen - len);
         NativeMethods.RECT r = _settings.Edge switch
         {
-            DockEdge.Bottom => new(area.Left, area.Bottom - thick, area.Right, area.Bottom),
-            DockEdge.Top => new(area.Left, area.Top, area.Right, area.Top + thick),
-            DockEdge.Left => new(area.Left, area.Top, area.Left + thick, area.Bottom),
-            _ => new(area.Right - thick, area.Top, area.Right, area.Bottom),
+            DockEdge.Bottom => new(s0, area.Bottom - thick, s0 + len, area.Bottom),
+            DockEdge.Top => new(s0, area.Top, s0 + len, area.Top + thick),
+            DockEdge.Left => new(area.Left, s0, area.Left + thick, s0 + len),
+            _ => new(area.Right - thick, s0, area.Right, s0 + len),
         };
         _windowRectPx = r;
 
@@ -266,7 +273,7 @@ public sealed partial class DockWindow : Window
     /// <summary>Maps a (u, v) box to a window-space rect in DIPs.</summary>
     private Rect UVRect(double u, double v, double lenU, double lenV)
     {
-        double w = _surface.ActualWidth, h = _surface.ActualHeight;
+        double w = WindowWidth, h = WindowHeight;
         return _settings.Edge switch
         {
             DockEdge.Bottom => new Rect(u, h - v - lenV, lenU, lenV),
@@ -276,7 +283,10 @@ public sealed partial class DockWindow : Window
         };
     }
 
-    private double SurfaceLength => IsHorizontal ? _surface.ActualWidth : _surface.ActualHeight;
+    // Window size in DIPs, from the rect we set (WPF's ActualWidth lags a layout pass behind a resize).
+    private double WindowWidth => _windowRectPx.Width / DipScale;
+    private double WindowHeight => _windowRectPx.Height / DipScale;
+    private double WindowLength => IsHorizontal ? WindowWidth : WindowHeight;
 
     /// <summary>Window-space DIP rect → screen px rect.</summary>
     private NativeMethods.RECT ToScreen(Rect r)
@@ -298,11 +308,21 @@ public sealed partial class DockWindow : Window
         bool onMonitor = _monitor.Bounds.Contains(pt.X, pt.Y);
         bool inZone = onMonitor && IsInHoverZone(u, v);
 
-        if (inZone != _hovering || (inZone && Math.Abs(u - _mouseU) > 0.01))
+        if (inZone != _hovering)
         {
+            // Entering / leaving only; while hovering the frame loop samples the cursor itself.
             _hovering = inZone;
-            _mouseU = u;
-            _mouseV = v;
+            if (inZone)
+            {
+                _mouseU = u;
+                _mouseV = v;
+                _lastMouseMove = Now;
+            }
+            RequestFrame();
+        }
+        else if (inZone && !_rendering && Math.Abs(u - _mouseU) > 0.01)
+        {
+            _lastMouseMove = Now;
             RequestFrame();
         }
         if (inZone) _lastInZoneTime = Now;

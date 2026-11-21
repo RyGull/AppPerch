@@ -30,7 +30,7 @@ public sealed partial class DockWindow
         if (_hovering || _dragEntry != null || _externalDragActive)
         {
             double zoneV = EdgeGap + Pad + IconSize * MaxScale + 10;
-            dc.DrawRectangle(HitBrush, null, UVRect(_shelfStartU - 4, 0, _shelfEndU - _shelfStartU + 8, zoneV));
+            dc.DrawRectangle(HitBrush, null, UVRect(Math.Min(_rowStartU, _shelfStartU) - 4, 0, Math.Max(_rowEndU, _shelfEndU) - Math.Min(_rowStartU, _shelfStartU) + 8, zoneV));
         }
 
         DrawShelf(dc, theme, shelf, radius);
@@ -287,8 +287,8 @@ public sealed partial class DockWindow
             DockEdge.Left => new Point(icon.Right + gap, cy - h / 2),
             _ => new Point(icon.Left - gap - w, cy - h / 2),
         };
-        p.X = Math.Clamp(p.X, 2, Math.Max(2, _surface.ActualWidth - w - 2));
-        p.Y = Math.Clamp(p.Y, 2, Math.Max(2, _surface.ActualHeight - h - 2));
+        p.X = Math.Clamp(p.X, 2, Math.Max(2, WindowWidth - w - 2));
+        p.Y = Math.Clamp(p.Y, 2, Math.Max(2, WindowHeight - h - 2));
 
         var box = new Rect(p.X, p.Y, w, h);
         dc.DrawRoundedRectangle(new SolidColorBrush(theme.LabelBg), new Pen(new SolidColorBrush(theme.Border), 0.8), box, 6, 6);

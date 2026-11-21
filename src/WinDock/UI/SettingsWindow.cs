@@ -382,6 +382,8 @@ public sealed class SettingsWindow : Window
             SliderRow("Zoom amount", 1, 3, 0.05, () => _s.ZoomFactor, v => _s.ZoomFactor = v, "0.00×"),
             SliderRow("Zoom width (icons)", 1, 6, 0.25, () => _s.ZoomRange, v => _s.ZoomRange = v, "0.00"),
             SliderRow("Animation speed", 0.05, 1, 0.05, () => _s.AnimationSpeed, v => _s.AnimationSpeed = v, "0.00"),
+            Check("Stretch the shelf while magnifying", () => _s.StretchShelfOnZoom, v => _s.StretchShelfOnZoom = v),
+            Note("With Acrylic, Mica or Blur backgrounds a stretching shelf can trail the icons slightly; solid and gradient themes stretch smoothly."),
             Header("Theme editor"),
             Note("Editing a built-in theme saves a copy named \"<theme> (Custom)\" in the themes folder. Colours are #AARRGGBB or #RRGGBB; \"accent\" means the Windows accent colour."),
             _themeEditorHost);
