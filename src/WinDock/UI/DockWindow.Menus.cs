@@ -242,6 +242,10 @@ public sealed partial class DockWindow
         var dock = Sub("Dock",
             Item("Add application…", () => AddApplication(insertAt), enabled: !_settings.LockItems),
             Item("Add folder stack…", () => AddStack(insertAt), enabled: !_settings.LockItems),
+            Sub("Add system location", ShellDrop.SystemLocations
+                .Select(l => (Control)Item(l.Name, () => Insert(insertAt, new DockItem { Kind = DockItemKind.App, Target = l.Target, Label = l.Name }),
+                    enabled: !_settings.LockItems))
+                .ToArray()),
             Sub("Add widget", widgets),
             Item("Add separator", () => Insert(insertAt, new DockItem { Kind = DockItemKind.Separator }), enabled: !_settings.LockItems),
             new Separator(),

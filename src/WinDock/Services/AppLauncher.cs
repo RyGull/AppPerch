@@ -32,8 +32,8 @@ public static class AppLauncher
 
             if (forceAdmin || item.RunAsAdmin) psi.Verb = "runas";
 
-            // shell:AppsFolder\<AUMID> (Store apps) must go through explorer.
-            if (target.StartsWith("shell:", StringComparison.OrdinalIgnoreCase))
+            // shell:AppsFolder\<AUMID> (Store apps) and virtual folders ("::{CLSID}", e.g. This PC) go through Explorer.
+            if (target.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) || target.StartsWith("::", StringComparison.Ordinal))
             {
                 psi.FileName = "explorer.exe";
                 psi.Arguments = target;

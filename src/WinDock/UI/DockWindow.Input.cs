@@ -254,7 +254,7 @@ public sealed partial class DockWindow
 
     private void OnExternalDragOver(object sender, DragEventArgs e)
     {
-        if (!e.Data.GetDataPresent(DataFormats.FileDrop))
+        if (!ShellDrop.HasShellData(e.Data))
         {
             e.Effects = DragDropEffects.None;
             e.Handled = true;
@@ -268,7 +268,8 @@ public sealed partial class DockWindow
 
         _dropTarget = null;
         var hit = HitTest(u);
-        if (hit != null && hit.Item.Kind == DockItemKind.App)
+        bool hasFiles = e.Data.GetDataPresent(DataFormats.FileDrop);
+        if (hasFiles && hit != null && hit.Item.Kind == DockItemKind.App && !ShellDrop.IsVirtualTarget(hit.Item.Target))
         {
             // Middle 60% of an app icon = "open with"; edges = insert.
             double rel = (u - hit.CurStart) / Math.Max(1, hit.CurLength);
@@ -291,19 +292,27 @@ public sealed partial class DockWindow
     {
         try
         {
-            if (e.Data.GetData(DataFormats.FileDrop) is not string[] files || files.Length == 0) return;
+            var dropped = ShellDrop.Read(e.Data);
+            if (dropped.Count == 0) return;
             if (_dropTarget != null)
             {
-                AppLauncher.OpenWith(_dropTarget.Item, files);
+                var files = dropped.Where(d => d.IsFileSystem).Select(d => d.Target).ToArray();
+                if (files.Length > 0) AppLauncher.OpenWith(_dropTarget.Item, files);
                 StartBounce(_dropTarget);
                 return;
             }
             if (_settings.LockItems) return;
 
             int index = Math.Clamp(_dropIndex, 0, _settings.Items.Count);
-            foreach (var f in files)
+            foreach (var d in dropped)
             {
-                var item = Directory.Exists(f) ? DockItem.Stack(f) : CreateAppItem(f);
+                DockItem item;
+                if (!d.IsFileSystem)
+                    item = new DockItem { Kind = DockItemKind.App, Target = d.Target, Label = d.DisplayName }; // This PC, Control Panel, Store apps…
+                else if (Directory.Exists(d.Target))
+                    item = DockItem.Stack(d.Target);
+                else
+                    item = CreateAppItem(d.Target);
                 _settings.Items.Insert(index++, item);
             }
             SaveAndRebuild();

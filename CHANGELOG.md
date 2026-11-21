@@ -3,6 +3,14 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [0.1.2] - 2026-11-21
+
+### Fixed
+- Dragging virtual items such as **This PC**, Control Panel, Network or Home onto the dock was refused. These have no file path, so Explorer only offers them as a shell ID list, which the dock now reads. They open in Explorer, with their real shell icons.
+
+### Added
+- Right-click the dock, then **Dock → Add system location**, to add This PC, Home, Network, Control Panel, the Recycle Bin folder or Settings without dragging.
+
 ## [0.1.1] - 2026-11-21
 
 ### Fixed
