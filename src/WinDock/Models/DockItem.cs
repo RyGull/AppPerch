@@ -6,7 +6,9 @@ namespace WinDock.Models;
 
 public enum DockItemKind { App, Stack, Separator, Widget }
 
-public enum WidgetKind { Clock, Cpu, Memory, RecycleBin, Power, ShowDesktop, Battery, Gpu }
+public enum WidgetKind { Clock, Cpu, Memory, RecycleBin, Power, ShowDesktop, Battery, Gpu, CpuTemp, GpuTemp, MemoryTemp, Network }
+
+public enum ClockClick { CalendarFlyout, OutlookCalendar, ClockApp }
 
 public enum StackView { Grid, Fan, List }
 
@@ -42,6 +44,12 @@ public sealed class DockItem
     /// <summary>Clock format string, e.g. "HH:mm" or "h:mm tt".</summary>
     public string? Format { get; set; }
 
+    /// <summary>Clock: show AM/PM (null = follow the Windows time format).</summary>
+    public bool? ShowAmPm { get; set; }
+
+    /// <summary>Clock: what a click opens.</summary>
+    public ClockClick ClockClick { get; set; } = ClockClick.CalendarFlyout;
+
     /// <summary>
     /// Executable path that running windows are matched against. Cached when the item is
     /// created (resolves .lnk targets) so the window tracker doesn't hit COM on every poll.
@@ -62,6 +70,10 @@ public sealed class DockItem
                     WidgetKind.ShowDesktop => "Show Desktop",
                     WidgetKind.Cpu => "CPU",
                     WidgetKind.Gpu => "GPU",
+                    WidgetKind.CpuTemp => "CPU temperature",
+                    WidgetKind.GpuTemp => "GPU temperature",
+                    WidgetKind.MemoryTemp => "Memory temperature",
+                    WidgetKind.Network => "Network",
                     _ => Widget.ToString(),
                 },
                 DockItemKind.Separator => string.Empty,

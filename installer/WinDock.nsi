@@ -57,11 +57,20 @@ VIAddVersionKey "LegalCopyright" "${PUBLISHER}"
 
 !insertmacro MUI_LANGUAGE "English"
 
-; Close a running dock so its exe can be replaced / removed.
+!define ADMIN_TASK "WinDock (Administrator)"
+
+; Close a running dock so its exe can be replaced / removed. A dock running as administrator can't be
+; closed from this (normal-rights) installer, so fall back to an elevated taskkill (one UAC prompt).
 !macro StopWinDock
   nsExec::Exec 'taskkill /IM ${APP_EXE} /F'
   Pop $0
   Sleep 400
+  nsExec::Exec 'cmd /c tasklist /FI "IMAGENAME eq ${APP_EXE}" /NH | find /I "${APP_EXE}"'
+  Pop $0
+  ${If} $0 == 0
+    ExecShellWait "runas" "taskkill.exe" "/IM ${APP_EXE} /F" SW_HIDE
+    Sleep 600
+  ${EndIf}
 !macroend
 
 Section "${APP_NAME} (required)" SecCore
@@ -91,6 +100,24 @@ Section "Start automatically when I sign in" SecStartup
   WriteRegStr HKCU "${RUN_KEY}" "${APP_NAME}" '"$INSTDIR\${APP_EXE}"'
 SectionEnd
 
+Section "Hardware sensor driver (PawnIO, via winget)" SecPawnIO
+  ; Needed for CPU / memory temperature widgets (with "Run WinDock as administrator").
+  ; winget fetches the publisher's signed installer and verifies its hash; Windows shows a UAC prompt for the driver.
+  SetRegView 64 ; PawnIO registers in the 64-bit view; NSIS defaults to the 32-bit one
+  ReadRegStr $0 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO" "DisplayName"
+  SetRegView 32
+  ${If} $0 == ""
+    DetailPrint "Installing PawnIO with winget..."
+    nsExec::ExecToLog 'winget install --id namazso.PawnIO -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity'
+    Pop $0
+    ${If} $0 != 0
+      DetailPrint "PawnIO install did not complete (code $0). You can install it later from WinDock Settings > Widgets."
+    ${EndIf}
+  ${Else}
+    DetailPrint "PawnIO already installed."
+  ${EndIf}
+SectionEnd
+
 Section "Start menu shortcut" SecStartMenu
   CreateShortcut "$SMPROGRAMS\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
 SectionEnd
@@ -110,6 +137,14 @@ Section "Uninstall"
   Delete "$DESKTOP\${APP_NAME}.lnk"
   DeleteRegValue HKCU "${RUN_KEY}" "${APP_NAME}"
   DeleteRegKey   HKCU "${UNINST_KEY}"
+
+  ; Admin-mode logon task (created by WinDock when "Run as administrator" is on). Removing it needs elevation.
+  nsExec::Exec 'schtasks /Query /TN "${ADMIN_TASK}"'
+  Pop $0
+  ${If} $0 == 0
+    ExecShellWait "runas" "schtasks.exe" '/Delete /TN "${ADMIN_TASK}" /F' SW_HIDE
+  ${EndIf}
+  ; PawnIO is left installed: it's a shared driver other monitoring tools use. Remove it from Settings > Apps if unwanted.
 
   ; Settings, themes and custom icons live in %APPDATA%\WinDock.
   IfSilent keep

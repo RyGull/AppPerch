@@ -53,7 +53,7 @@ public static class IconService
             }
 
             if (string.IsNullOrWhiteSpace(path)) return null;
-            var p = Environment.ExpandEnvironmentVariables(path);
+            var p = CleanPath(path);
 
             // URIs (ms-settings:, https://) have no file icon: use the handler's icon via shell.
             if (IsUri(p))
@@ -64,7 +64,9 @@ public static class IconService
                     return GetShellItemImage(@"shell:::{26EE0668-A00A-44D7-9371-BEB064C98683}") ?? LoadStock(106);
             }
 
-            return GetShellItemImage(p);
+            var shellImg = GetShellItemImage(p);
+            if (shellImg == null) Log.Write($"No icon from the shell for '{p}'.");
+            return shellImg;
         }
         catch (Exception ex)
         {
@@ -76,28 +78,63 @@ public static class IconService
     public static bool IsUri(string p) =>
         p.Contains("://") || (p.Length > 2 && p.IndexOf(':') > 1 && !p.StartsWith("shell:", StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Strips surrounding quotes/whitespace and expands %VARS% (targets pasted from shortcuts often carry quotes).</summary>
+    public static string CleanPath(string path) => Environment.ExpandEnvironmentVariables(path.Trim().Trim('"').Trim());
+
     public static ImageSource? GetShellItemImage(string parsingName, int size = RequestSize, bool thumbnail = false)
     {
         var iid = typeof(NativeMethods.IShellItemImageFactory).GUID;
-        if (NativeMethods.SHCreateItemFromParsingName(parsingName, IntPtr.Zero, ref iid, out var factory) != 0 || factory == null)
-            return null;
+        int hr = NativeMethods.SHCreateItemFromParsingName(parsingName, IntPtr.Zero, ref iid, out NativeMethods.IShellItemImageFactory factory);
+        if (hr != 0 || factory == null) return null;
         try
         {
-            var flags = thumbnail ? NativeMethods.SIIGBF.RESIZETOFIT : NativeMethods.SIIGBF.ICONONLY | NativeMethods.SIIGBF.BIGGERSIZEOK;
-            if (factory.GetImage(new NativeMethods.SIZE(size, size), flags, out IntPtr hbmp) != 0 || hbmp == IntPtr.Zero)
-                return null;
-            try
+            // Try the requested mode first, then progressively more lenient ones: some packaged apps and
+            // icon handlers fail ICONONLY at 256px but succeed at a smaller size or without ICONONLY.
+            var attempts = thumbnail
+                ? new[] { (size, NativeMethods.SIIGBF.RESIZETOFIT), (size, NativeMethods.SIIGBF.ICONONLY | NativeMethods.SIIGBF.BIGGERSIZEOK) }
+                : new[]
+                {
+                    (size, NativeMethods.SIIGBF.ICONONLY | NativeMethods.SIIGBF.BIGGERSIZEOK),
+                    (size, NativeMethods.SIIGBF.RESIZETOFIT),
+                    (96, NativeMethods.SIIGBF.ICONONLY | NativeMethods.SIIGBF.BIGGERSIZEOK),
+                    (48, NativeMethods.SIIGBF.ICONONLY),
+                };
+            foreach (var (sz, flags) in attempts)
             {
-                return HBitmapToBitmapSource(hbmp);
+                if (factory.GetImage(new NativeMethods.SIZE(sz, sz), flags, out IntPtr hbmp) != 0 || hbmp == IntPtr.Zero) continue;
+                try
+                {
+                    var img = HBitmapToBitmapSource(hbmp);
+                    if (img != null) return img;
+                }
+                finally
+                {
+                    NativeMethods.DeleteObject(hbmp);
+                }
             }
-            finally
-            {
-                NativeMethods.DeleteObject(hbmp);
-            }
+            return null;
         }
         finally
         {
             Marshal.ReleaseComObject(factory);
+        }
+    }
+
+    /// <summary>Friendly shell name for a parsing name (e.g. "Calculator" for shell:AppsFolder\Microsoft.WindowsCalculator_…!App).</summary>
+    public static string? GetShellDisplayName(string parsingName)
+    {
+        var iid = typeof(NativeMethods.IShellItem).GUID;
+        if (NativeMethods.SHCreateItemFromParsingName(parsingName, IntPtr.Zero, ref iid, out NativeMethods.IShellItem item) != 0 || item == null)
+            return null;
+        try
+        {
+            if (item.GetDisplayName(0 /* SIGDN_NORMALDISPLAY */, out IntPtr p) != 0 || p == IntPtr.Zero) return null;
+            try { return Marshal.PtrToStringUni(p); }
+            finally { Marshal.FreeCoTaskMem(p); }
+        }
+        finally
+        {
+            Marshal.ReleaseComObject(item);
         }
     }
 
@@ -135,12 +172,16 @@ public static class IconService
             NativeMethods.ReleaseDC(IntPtr.Zero, hdc);
         }
 
-        // Some icons come back with an all-zero alpha channel (legacy 24-bit art): treat as opaque.
-        bool anyAlpha = false;
-        for (int i = 3; i < bits.Length; i += 4)
+        // All-zero bitmap: the handler produced nothing. Report failure so the caller falls back,
+        // instead of drawing an empty (or, after the alpha fix below, black) square.
+        bool anyAlpha = false, anyColor = false;
+        for (int i = 0; i < bits.Length; i += 4)
         {
-            if (bits[i] != 0) { anyAlpha = true; break; }
+            if (bits[i + 3] != 0) { anyAlpha = true; break; }
+            if (bits[i] != 0 || bits[i + 1] != 0 || bits[i + 2] != 0) anyColor = true;
         }
+        if (!anyAlpha && !anyColor) return null;
+        // Colour but no alpha at all: legacy 24-bit art, treat as opaque.
         if (!anyAlpha)
             for (int i = 3; i < bits.Length; i += 4) bits[i] = 255;
 

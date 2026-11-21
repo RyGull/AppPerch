@@ -12,13 +12,34 @@ public static class StartupService
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ValueName = "WinDock";
 
-    public static bool IsEnabled()
+    private static bool RunKeyEnabled()
     {
         using var key = Registry.CurrentUser.OpenSubKey(RunKey);
         return key?.GetValue(ValueName) is string;
     }
 
-    public static void Set(bool enabled)
+    /// <summary>Starts at sign-in if either the Run key (normal) or the admin logon task (elevated) is registered.</summary>
+    public static bool IsEnabled() => RunKeyEnabled() || Elevation.AdminTaskExists();
+
+    /// <summary>
+    /// Registers start-at-sign-in the right way for the current mode. Elevated + admin mode uses a
+    /// highest-privilege logon task (no UAC prompt at sign-in); otherwise the HKCU Run key. The admin
+    /// task can only be created or removed from an elevated process.
+    /// </summary>
+    public static void Apply(bool enabled, bool runAsAdmin)
+    {
+        bool elevated = Elevation.IsElevated;
+        if (enabled && runAsAdmin && elevated)
+        {
+            if (Elevation.CreateAdminTask()) SetRunKey(false);
+            else SetRunKey(true);
+            return;
+        }
+        if (elevated && (!enabled || !runAsAdmin)) Elevation.DeleteAdminTask();
+        SetRunKey(enabled);
+    }
+
+    private static void SetRunKey(bool enabled)
     {
         try
         {

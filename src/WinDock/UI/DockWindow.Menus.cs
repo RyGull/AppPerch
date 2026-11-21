@@ -119,7 +119,9 @@ public sealed partial class DockWindow
             menu.Items.Add(new Separator());
             menu.Items.Add(Item("Pin to dock", () =>
             {
-                var pinned = CreateAppItem(item.Target!);
+                var pinned = item.Target!.StartsWith(@"shell:AppsFolder\", StringComparison.OrdinalIgnoreCase)
+                    ? new DockItem { Kind = DockItemKind.App, Target = item.Target, Label = item.Label }
+                    : CreateAppItem(item.Target!);
                 int idx = _settings.Items.FindLastIndex(i => i.Kind == DockItemKind.App);
                 _settings.Items.Insert(idx + 1, pinned);
                 SaveAndRebuild();
@@ -210,7 +212,19 @@ public sealed partial class DockWindow
                 menu.Items.Add(Item("Shut down", () => Confirm("Shut down now?", PowerActions.Shutdown)));
                 break;
             case WidgetKind.Clock:
-                menu.Items.Add(Item("Open Clock", () => AppLauncher.Open("ms-clock:")));
+                menu.Items.Add(Item("Calendar", () => OpenClockTarget(ClockClick.CalendarFlyout)));
+                menu.Items.Add(Item("Outlook calendar", () => OpenClockTarget(ClockClick.OutlookCalendar)));
+                menu.Items.Add(Item("Clock app", () => OpenClockTarget(ClockClick.ClockApp)));
+                menu.Items.Add(Sub("Click opens",
+                    Item("Calendar flyout", () => { entry.Item.ClockClick = ClockClick.CalendarFlyout; SaveAndRebuild(); }, check: entry.Item.ClockClick == ClockClick.CalendarFlyout),
+                    Item("Outlook calendar", () => { entry.Item.ClockClick = ClockClick.OutlookCalendar; SaveAndRebuild(); }, check: entry.Item.ClockClick == ClockClick.OutlookCalendar),
+                    Item("Clock app", () => { entry.Item.ClockClick = ClockClick.ClockApp; SaveAndRebuild(); }, check: entry.Item.ClockClick == ClockClick.ClockApp)));
+                menu.Items.Add(Item("Show AM/PM", () =>
+                {
+                    bool current = WidgetRenderer.ClockText(entry.Item, DateTime.Now).ampm.Length > 0;
+                    entry.Item.ShowAmPm = !current;
+                    SaveAndRebuild();
+                }, check: WidgetRenderer.ClockText(entry.Item, DateTime.Now).ampm.Length > 0));
                 menu.Items.Add(Item("Date & time settings", () => AppLauncher.Open("ms-settings:dateandtime")));
                 break;
             case WidgetKind.Cpu:
@@ -220,6 +234,18 @@ public sealed partial class DockWindow
                 break;
             case WidgetKind.ShowDesktop:
                 menu.Items.Add(Item("Show desktop", PowerActions.ShowDesktop));
+                break;
+            case WidgetKind.CpuTemp:
+            case WidgetKind.GpuTemp:
+            case WidgetKind.MemoryTemp:
+                menu.Items.Add(Item("Show in °F", () => { _settings.TemperatureFahrenheit = !_settings.TemperatureFahrenheit; SaveAndRebuild(); UpdateWidgets(); },
+                    check: _settings.TemperatureFahrenheit));
+                menu.Items.Add(Item("Sensor settings…", () => App.Instance.ShowSettings(tab: "Widgets")));
+                break;
+            case WidgetKind.Network:
+                menu.Items.Add(Item("Show bits per second (Mb/s)", () => { _settings.NetworkBits = !_settings.NetworkBits; SaveAndRebuild(); UpdateWidgets(); },
+                    check: _settings.NetworkBits));
+                menu.Items.Add(Item("Network settings", () => AppLauncher.Open("ms-settings:network-status")));
                 break;
             case WidgetKind.Battery:
                 menu.Items.Add(Item("Power & battery settings", () => AppLauncher.Open("ms-settings:batterysaver")));

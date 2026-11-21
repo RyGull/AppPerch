@@ -57,7 +57,8 @@ public sealed partial class DockWindow
         if (_settings.ShowRunningApps)
         {
             var groups = _tracker.Windows.Where(w => !claimed.Contains(w.Handle))
-                .GroupBy(w => w.ExePath, StringComparer.OrdinalIgnoreCase)
+                // Packaged (Store/MSIX) apps group by package app ID: their exe often has no icon and can't be launched directly.
+                .GroupBy(w => _tracker.AumidFor(w) is { } id ? "aumid:" + id : w.ExePath, StringComparer.OrdinalIgnoreCase)
                 .ToList();
             if (groups.Count > 0)
             {
@@ -72,7 +73,7 @@ public sealed partial class DockWindow
                     string key = "run:" + g.Key.ToLowerInvariant();
                     if (!old.TryGetValue(key, out var e))
                     {
-                        var item = new DockItem { Kind = DockItemKind.App, Target = g.Key, MatchPath = g.Key };
+                        var item = RunningAppItem(g.Key, g.First().ExePath);
                         e = new DockEntry(item, false, key) { Appear = _firstBuild ? 1 : 0 };
                         e.LoadIcon();
                     }
@@ -92,6 +93,33 @@ public sealed partial class DockWindow
         RefreshStackPreviews(force: false);
         if (Math.Abs(DesiredLength() - WindowLength) > 0.5) PositionWindow();
         RequestFrame();
+    }
+
+    /// <summary>Item for an unpinned running app: packaged apps use shell:AppsFolder\AUMID (proper icon, name, launchable).</summary>
+    private static DockItem RunningAppItem(string groupKey, string exePath)
+    {
+        if (groupKey.StartsWith("aumid:", StringComparison.OrdinalIgnoreCase))
+        {
+            var target = @"shell:AppsFolder\" + groupKey.Substring("aumid:".Length);
+            return new DockItem
+            {
+                Kind = DockItemKind.App,
+                Target = target,
+                Label = IconService.GetShellDisplayName(target),
+                MatchPath = exePath,
+            };
+        }
+        var item = new DockItem { Kind = DockItemKind.App, Target = exePath, MatchPath = exePath };
+        try
+        {
+            var desc = System.Diagnostics.FileVersionInfo.GetVersionInfo(exePath).FileDescription;
+            if (!string.IsNullOrWhiteSpace(desc) && desc.Length <= 40) item.Label = desc.Trim();
+        }
+        catch
+        {
+            // Protected or missing file: keep the exe name.
+        }
+        return item;
     }
 
     private static bool IsStoreTarget(string target) =>
@@ -358,12 +386,16 @@ public sealed partial class DockWindow
 
     private readonly WidgetState _widgetState = new();
     private readonly GpuMonitor _gpu = new();
+    private readonly HardwareSensors _sensors = new();
+    private readonly NetworkMonitor _net = new();
+
+    public HardwareSensors Sensors => _sensors;
     private int _widgetTick;
 
     private void UpdateWidgets()
     {
         _widgetTick++;
-        bool needCpu = false, needMem = false, needBin = false, needBattery = false, needGpu = false;
+        bool needCpu = false, needMem = false, needBin = false, needBattery = false, needGpu = false, needTemps = false, needNet = false;
         foreach (var e in _entries)
         {
             if (e.Item.Kind != DockItemKind.Widget) continue;
@@ -374,6 +406,10 @@ public sealed partial class DockWindow
                 case WidgetKind.Memory: needMem = true; break;
                 case WidgetKind.RecycleBin: needBin = true; break;
                 case WidgetKind.Battery: needBattery = true; break;
+                case WidgetKind.CpuTemp:
+                case WidgetKind.GpuTemp:
+                case WidgetKind.MemoryTemp: needTemps = true; break;
+                case WidgetKind.Network: needNet = true; break;
             }
         }
 
@@ -401,6 +437,27 @@ public sealed partial class DockWindow
             if (changed) _widgetState.RecycleIcon = null;
         }
         if (needBattery && _widgetTick % 10 == 1) _widgetState.Battery = SystemMetrics.Battery();
+
+        _widgetState.Fahrenheit = _settings.TemperatureFahrenheit;
+        _widgetState.NetworkBits = _settings.NetworkBits;
+        if (needTemps)
+        {
+            _sensors.Start();
+            _widgetState.SensorStatus = _sensors.Status;
+            _widgetState.CpuTemp = _sensors.CpuTemp;
+            _widgetState.GpuTemp = _sensors.GpuTemp;
+            _widgetState.GpuHotSpot = _sensors.GpuHotSpot;
+            _widgetState.MemoryTemp = _sensors.MemoryTemp;
+            _widgetState.CpuName = _sensors.CpuName;
+            _widgetState.GpuName = _sensors.GpuName;
+        }
+        else _sensors.Stop();
+        if (needNet)
+        {
+            _net.Start();
+            _widgetState.PushNetwork(_net.DownBytesPerSec, _net.UpBytesPerSec);
+        }
+        else _net.Stop();
 
         if (_widgetTick % 5 == 0) RefreshStackPreviews(force: false);
 

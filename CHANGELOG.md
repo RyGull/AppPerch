@@ -3,6 +3,26 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [0.2.0] - 2026-11-21
+
+### Added
+- **Temperature widgets**: CPU, GPU (with hot spot) and memory, read through [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) 0.9.6 (MPL-2.0) and the **PawnIO** driver (not the WinRing0 driver that Microsoft Defender flags). The gauges are colour-coded, with °C/°F switchable. Memory temperature needs DIMMs with a sensor (mostly DDR5).
+- **Network widget**: live download and upload speed with a history graph, shown in bytes (MB/s) or bits (Mb/s). Virtual and VPN-filter adapters are skipped so traffic isn't double-counted.
+- **Run WinDock as administrator** (Settings → Widgets), which CPU and memory temperatures need. It starts at sign-in through a scheduled task, so there's no UAC prompt each time. Apps launched from an elevated dock still start with normal rights unless the item is set to run as administrator.
+- Sensor driver setup: the installer has an optional component, and Settings → Widgets has a button. Both install PawnIO through winget (`namazso.PawnIO`).
+- **Clock**: AM/PM. By default it follows the Windows time format; you can force it on or off per clock, and turning it on switches a 24-hour clock to 12-hour.
+- **Clock click** opens the Windows calendar flyout (Win+Alt+D) by default. The right-click menu can switch it to the Outlook calendar or the Clock app.
+
+### Fixed
+- Icons for Store/packaged apps (Calculator, Photos, new Teams, new Outlook…) were blank or generic when running. Running packaged apps now use their package app ID for the icon, name and launching, and *Pin to dock* pins a launchable shortcut instead of the protected exe.
+- An empty icon image from Windows was drawn as a black square; WinDock now falls back to another icon source.
+- Large icons that fail at 256 px now fall back to smaller sizes.
+- Quoted targets (`"C:\…\app.exe"`) were mistaken for web addresses and lost their icon.
+- Shell icon failures are now written to the log, to help diagnose any remaining missing icons.
+
+### Known limitations
+- Windows blocks drag-and-drop from Explorer onto a program running as administrator. In admin mode, add items with right-click → Dock → Add instead.
+
 ## [0.1.3] - 2026-11-21
 
 ### Added

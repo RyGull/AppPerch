@@ -43,6 +43,8 @@ public sealed class DockSettings
     public DockLayer Layer { get; set; } = DockLayer.Topmost;
     public string ToggleHotkey { get; set; } = "Ctrl+Alt+D";
     public bool LockItems { get; set; }
+    /// <summary>Run the dock elevated (needed for CPU/memory temperature sensors). Apps are still launched with normal rights.</summary>
+    public bool RunAsAdmin { get; set; }
 
     // Behaviour
     public AutoHideMode AutoHide { get; set; } = AutoHideMode.Never;
@@ -78,6 +80,9 @@ public sealed class DockSettings
     public bool ShowIndicators { get; set; } = true;
     public bool ShowWindowCountBadge { get; set; } = true;
     public double Opacity { get; set; } = 1.0;
+    public bool TemperatureFahrenheit { get; set; }
+    /// <summary>Network widget shows bits per second (Mb/s) instead of bytes (MB/s).</summary>
+    public bool NetworkBits { get; set; }
 
     public List<DockItem> Items { get; set; } = new();
 

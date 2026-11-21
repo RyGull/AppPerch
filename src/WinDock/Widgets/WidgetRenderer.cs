@@ -36,6 +36,31 @@ public sealed class WidgetState
         if (GpuHistory.Count > 30) GpuHistory.RemoveAt(0);
     }
 
+    public double CpuTemp { get; set; } = double.NaN;
+    public double GpuTemp { get; set; } = double.NaN;
+    public double GpuHotSpot { get; set; } = double.NaN;
+    public double MemoryTemp { get; set; } = double.NaN;
+    public string? CpuName { get; set; }
+    public string? GpuName { get; set; }
+    public SensorStatus SensorStatus { get; set; }
+    public bool Fahrenheit { get; set; }
+
+    public double NetDown { get; private set; }
+    public double NetUp { get; private set; }
+    public bool NetworkBits { get; set; }
+    public List<double> NetDownHistory { get; } = new();
+    public List<double> NetUpHistory { get; } = new();
+
+    public void PushNetwork(double down, double up)
+    {
+        NetDown = down;
+        NetUp = up;
+        NetDownHistory.Add(down);
+        NetUpHistory.Add(up);
+        if (NetDownHistory.Count > 30) NetDownHistory.RemoveAt(0);
+        if (NetUpHistory.Count > 30) NetUpHistory.RemoveAt(0);
+    }
+
     public void PushCpu(double v)
     {
         Cpu = v;
@@ -66,12 +91,20 @@ public static class WidgetRenderer
             case WidgetKind.Power: DrawPower(dc, r, theme); break;
             case WidgetKind.ShowDesktop: DrawShowDesktop(dc, r, theme); break;
             case WidgetKind.Battery: DrawBattery(dc, r, theme, s, pixelsPerDip); break;
+            case WidgetKind.CpuTemp: DrawTemp(dc, r, theme, s.CpuTemp, "CPU", 70, 85, s.Fahrenheit, pixelsPerDip); break;
+            case WidgetKind.GpuTemp: DrawTemp(dc, r, theme, s.GpuTemp, "GPU", 70, 83, s.Fahrenheit, pixelsPerDip); break;
+            case WidgetKind.MemoryTemp: DrawTemp(dc, r, theme, s.MemoryTemp, "RAM", 55, 70, s.Fahrenheit, pixelsPerDip); break;
+            case WidgetKind.Network: DrawNetwork(dc, r, theme, s, s.NetworkBits, pixelsPerDip); break;
         }
     }
 
     public static string Tooltip(DockItem item, WidgetState s) => item.Widget switch
     {
         WidgetKind.Clock => s.Now.ToString("dddd, d MMMM yyyy", CultureInfo.CurrentCulture),
+        WidgetKind.CpuTemp => TempTip("CPU", s.CpuTemp, s, s.CpuName),
+        WidgetKind.GpuTemp => TempTip("GPU", s.GpuTemp, s, s.GpuName) + (double.IsNaN(s.GpuHotSpot) ? "" : $", hot spot {FormatTemp(s.GpuHotSpot, s.Fahrenheit)}"),
+        WidgetKind.MemoryTemp => TempTip("Memory", s.MemoryTemp, s, null),
+        WidgetKind.Network => $"Download {NetworkMonitor.Format(s.NetDown, s.NetworkBits)}, upload {NetworkMonitor.Format(s.NetUp, s.NetworkBits)}",
         WidgetKind.Cpu => $"CPU {s.Cpu:P0}",
         WidgetKind.Gpu => double.IsNaN(s.Gpu)
             ? "GPU usage not available on this system"
@@ -81,6 +114,19 @@ public static class WidgetRenderer
         WidgetKind.Battery => s.Battery is { } b ? $"Battery {b.level:P0}{(b.charging ? " (charging)" : "")}" : "No battery",
         _ => item.DisplayName,
     };
+
+    private static string TempTip(string what, double c, WidgetState s, string? name)
+    {
+        if (!double.IsNaN(c)) return $"{what} temperature {FormatTemp(c, s.Fahrenheit)}" + (name != null ? $" ({name})" : "");
+        return $"{what} temperature unavailable – " + s.SensorStatus switch
+        {
+            SensorStatus.NeedsAdmin => "turn on Settings → Widgets → Run WinDock as administrator",
+            SensorStatus.DriverMissing => "install the PawnIO sensor driver (Settings → Widgets)",
+            SensorStatus.Starting => "sensors are starting",
+            SensorStatus.Failed => "sensors failed to start (see the log)",
+            _ => what == "Memory" ? "no DIMM temperature sensor found (most DDR4 modules have none)" : "no sensor found",
+        };
+    }
 
     private static string Gb(ulong b) => $"{b / 1073741824.0:0.0} GB";
 
@@ -106,16 +152,40 @@ public static class WidgetRenderer
     private static void Centered(DrawingContext dc, FormattedText ft, double cx, double cy) =>
         dc.DrawText(ft, new Point(cx - ft.Width / 2, cy - ft.Height / 2));
 
+    /// <summary>Time text and AM/PM designator for a clock item (designator empty when not shown).</summary>
+    public static (string time, string ampm) ClockText(DockItem item, DateTime now)
+    {
+        var dtf = CultureInfo.CurrentCulture.DateTimeFormat;
+        string sys = dtf.ShortTimePattern;
+        bool sysHas12h = sys.Contains('t');
+        bool showAmPm = item.ShowAmPm ?? sysHas12h;
+
+        string fmt;
+        if (!string.IsNullOrWhiteSpace(item.Format))
+            fmt = item.Format!.Replace(" tt", "").Replace("tt", "").Trim();
+        else if (showAmPm && !sysHas12h)
+            fmt = "h:mm"; // AM/PM forced on while Windows uses a 24-hour format
+        else
+            fmt = sys.Replace(" tt", "").Replace("tt ", "").Replace("tt", "").Trim();
+
+        string time;
+        try { time = now.ToString(fmt, CultureInfo.CurrentCulture); }
+        catch (FormatException) { time = now.ToString("HH:mm", CultureInfo.CurrentCulture); }
+
+        string ampm = string.Empty;
+        if (showAmPm)
+        {
+            ampm = now.ToString("tt", CultureInfo.CurrentCulture);
+            if (string.IsNullOrEmpty(ampm)) ampm = now.ToString("tt", CultureInfo.InvariantCulture); // 24h cultures have no designators
+        }
+        return (time, ampm);
+    }
+
     private static void DrawClock(DrawingContext dc, DockEntry e, Rect r, DockTheme theme, WidgetState s, double ppd)
     {
         Tile(dc, r, theme);
         var fg = Fg(theme);
-        string fmt = string.IsNullOrWhiteSpace(e.Item.Format)
-            ? CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern.Replace(" tt", "").Replace("tt", "")
-            : e.Item.Format!;
-        string time;
-        try { time = s.Now.ToString(fmt, CultureInfo.CurrentCulture); }
-        catch (FormatException) { time = s.Now.ToString("HH:mm", CultureInfo.CurrentCulture); }
+        var (time, ampm) = ClockText(e.Item, s.Now);
 
         // Header band in the accent colour with the weekday, like a calendar tile.
         double band = r.Height * 0.28;
@@ -126,9 +196,115 @@ public static class WidgetRenderer
         Centered(dc, Text(s.Now.ToString("ddd d", CultureInfo.CurrentCulture).ToUpperInvariant(), band * 0.58, Colors.White, FontWeights.SemiBold, ppd),
             r.Left + r.Width / 2, r.Top + band / 2);
 
-        var ft = Text(time, r.Height * 0.36, fg, FontWeights.SemiBold, ppd);
-        if (ft.Width > r.Width * 0.9) ft.SetFontSize(r.Height * 0.36 * r.Width * 0.9 / ft.Width);
-        Centered(dc, ft, r.Left + r.Width / 2, r.Top + band + (r.Height - band) / 2);
+        double body = r.Height - band;
+        double cx = r.Left + r.Width / 2;
+        if (string.IsNullOrEmpty(ampm))
+        {
+            var ft = Text(time, r.Height * 0.36, fg, FontWeights.SemiBold, ppd);
+            if (ft.Width > r.Width * 0.9) ft.SetFontSize(r.Height * 0.36 * r.Width * 0.9 / ft.Width);
+            Centered(dc, ft, cx, r.Top + band + body / 2);
+        }
+        else
+        {
+            var ft = Text(time, r.Height * 0.32, fg, FontWeights.SemiBold, ppd);
+            if (ft.Width > r.Width * 0.9) ft.SetFontSize(r.Height * 0.32 * r.Width * 0.9 / ft.Width);
+            Centered(dc, ft, cx, r.Top + band + body * 0.40);
+            var sub = Color.FromArgb(0xB0, fg.R, fg.G, fg.B);
+            Centered(dc, Text(ampm, r.Height * 0.15, sub, FontWeights.SemiBold, ppd), cx, r.Top + band + body * 0.80);
+        }
+    }
+
+    private static Color TempColor(double c, double warm, double hot) =>
+        c >= hot ? Color.FromRgb(0xE8, 0x4B, 0x3C) : c >= warm ? Color.FromRgb(0xF2, 0xA6, 0x1D) : Color.FromRgb(0x3C, 0xC4, 0x7A);
+
+    public static string FormatTemp(double celsius, bool fahrenheit) =>
+        double.IsNaN(celsius) ? "–" : fahrenheit ? $"{celsius * 9 / 5 + 32:0}°F" : $"{celsius:0}°C";
+
+    /// <summary>Temperature gauge: arc spans 20–100 °C, coloured by warm/hot thresholds.</summary>
+    private static void DrawTemp(DrawingContext dc, Rect r, DockTheme theme, double celsius, string label, double warm, double hot, bool fahrenheit, double ppd)
+    {
+        Tile(dc, r, theme);
+        var fg = Fg(theme);
+        var center = new Point(r.Left + r.Width / 2, r.Top + r.Height / 2);
+        double radius = r.Width * 0.34, thick = r.Width * 0.09;
+        bool na = double.IsNaN(celsius);
+        var acc = na ? fg : TempColor(celsius, warm, hot);
+
+        // 270° gauge opening at the bottom.
+        DrawGaugeArc(dc, center, radius, 1, new Pen(new SolidColorBrush(Color.FromArgb(0x40, fg.R, fg.G, fg.B)), thick) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
+        if (!na)
+            DrawGaugeArc(dc, center, radius, Math.Clamp((celsius - 20) / 80, 0.02, 1),
+                new Pen(new SolidColorBrush(acc), thick) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
+
+        string value = na ? "–" : fahrenheit ? $"{celsius * 9 / 5 + 32:0}°" : $"{celsius:0}°";
+        Centered(dc, Text(value, r.Height * 0.22, fg, FontWeights.SemiBold, ppd), center.X, center.Y - r.Height * 0.02);
+        Centered(dc, Text(label, r.Height * 0.12, fg, FontWeights.Normal, ppd), center.X, r.Bottom - r.Height * 0.17);
+    }
+
+    private static void DrawGaugeArc(DrawingContext dc, Point c, double radius, double fraction, Pen pen)
+    {
+        const double sweepTotal = 270;
+        double a0 = (135) * Math.PI / 180;               // bottom-left
+        double a1 = (135 + sweepTotal * fraction) * Math.PI / 180;
+        var p0 = new Point(c.X + radius * Math.Cos(a0), c.Y + radius * Math.Sin(a0));
+        var p1 = new Point(c.X + radius * Math.Cos(a1), c.Y + radius * Math.Sin(a1));
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            ctx.BeginFigure(p0, false, false);
+            ctx.ArcTo(p1, new Size(radius, radius), 0, sweepTotal * fraction > 180, SweepDirection.Clockwise, true, true);
+        }
+        g.Freeze();
+        dc.DrawGeometry(null, pen, g);
+    }
+
+    /// <summary>Network tile: download and upload rates over a dual sparkline.</summary>
+    private static void DrawNetwork(DrawingContext dc, Rect r, DockTheme theme, WidgetState s, bool bits, double ppd)
+    {
+        Tile(dc, r, theme);
+        var fg = Fg(theme);
+        var down = theme.WidgetAcc;
+        var up = Color.FromRgb(0x3C, 0xC4, 0x7A);
+
+        double max = 1;
+        foreach (var v in s.NetDownHistory) max = Math.Max(max, v);
+        foreach (var v in s.NetUpHistory) max = Math.Max(max, v);
+        Spark(dc, r, s.NetDownHistory, max, Color.FromArgb(0x40, down.R, down.G, down.B));
+        Spark(dc, r, s.NetUpHistory, max, Color.FromArgb(0x40, up.R, up.G, up.B));
+
+        void Row(string arrow, double rate, Color c, double y)
+        {
+            var text = NetworkMonitor.Format(rate, bits);
+            double size = r.Height * 0.15;
+            var ft = Text($"{arrow} {text}", size, fg, FontWeights.SemiBold, ppd);
+            if (ft.Width > r.Width * 0.9)
+            {
+                size *= r.Width * 0.9 / ft.Width;
+                ft = Text($"{arrow} {text}", size, fg, FontWeights.SemiBold, ppd);
+            }
+            var a = Text(arrow, size, c, FontWeights.SemiBold, ppd); // coloured arrow drawn over the white one
+            double x = r.Left + (r.Width - ft.Width) / 2;
+            dc.DrawText(ft, new Point(x, y - ft.Height / 2));
+            dc.DrawText(a, new Point(x, y - ft.Height / 2));
+        }
+        Row("↓", s.NetDown, down, r.Top + r.Height * 0.36);
+        Row("↑", s.NetUp, up, r.Top + r.Height * 0.64);
+    }
+
+    private static void Spark(DrawingContext dc, Rect r, List<double> history, double max, Color c)
+    {
+        if (history.Count < 2) return;
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            double left = r.Left + r.Width * 0.08, w = r.Width * 0.84, bottom = r.Bottom - r.Height * 0.1, h = r.Height * 0.7;
+            ctx.BeginFigure(new Point(left, bottom), true, true);
+            for (int i = 0; i < history.Count; i++)
+                ctx.LineTo(new Point(left + w * i / (history.Count - 1), bottom - h * history[i] / max), true, true);
+            ctx.LineTo(new Point(left + w, bottom), true, true);
+        }
+        g.Freeze();
+        dc.DrawGeometry(new SolidColorBrush(c), null, g);
     }
 
     private static void DrawGauge(DrawingContext dc, Rect r, DockTheme theme, double value, string label, double ppd, List<double>? history)

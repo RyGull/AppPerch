@@ -12,7 +12,7 @@ public static class AppLauncher
     public static bool Launch(DockItem item, bool forceAdmin = false, string? extraArgs = null)
     {
         if (string.IsNullOrWhiteSpace(item.Target)) return false;
-        var target = Environment.ExpandEnvironmentVariables(item.Target);
+        var target = IconService.CleanPath(item.Target);
         var args = Environment.ExpandEnvironmentVariables(item.Arguments ?? string.Empty);
         if (!string.IsNullOrEmpty(extraArgs)) args = (args + " " + extraArgs).Trim();
 
@@ -39,6 +39,11 @@ public static class AppLauncher
                 psi.Arguments = target;
                 psi.Verb = string.Empty;
             }
+
+            // From an elevated dock, start apps with the user's normal rights unless admin was asked for.
+            if (Elevation.IsElevated && psi.Verb != "runas"
+                && Elevation.ShellExecuteUnelevated(psi.FileName, psi.Arguments, psi.WorkingDirectory))
+                return true;
 
             Process.Start(psi)?.Dispose();
             return true;
@@ -68,6 +73,7 @@ public static class AppLauncher
     {
         try
         {
+            if (Elevation.IsElevated && Elevation.ShellExecuteUnelevated(path, null, null)) return;
             Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true })?.Dispose();
         }
         catch (Exception ex)
@@ -82,10 +88,10 @@ public static class AppLauncher
         var p = Environment.ExpandEnvironmentVariables(path);
         try
         {
-            if (File.Exists(p))
-                Process.Start("explorer.exe", $"/select,\"{p}\"")?.Dispose();
-            else if (Directory.Exists(p))
-                Process.Start("explorer.exe", $"\"{p}\"")?.Dispose();
+            string args = File.Exists(p) ? $"/select,\"{p}\"" : Directory.Exists(p) ? $"\"{p}\"" : "";
+            if (args.Length == 0) return;
+            if (Elevation.IsElevated && Elevation.ShellExecuteUnelevated("explorer.exe", args, null)) return;
+            Process.Start("explorer.exe", args)?.Dispose();
         }
         catch (Exception ex)
         {

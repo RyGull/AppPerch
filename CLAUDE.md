@@ -33,8 +33,14 @@ On Linux: `apt-get install dotnet-sdk-10.0 nsis`. Use Ubuntu's SDK package. It l
 - `Widgets/WidgetRenderer.cs`: clock, CPU, RAM, recycle bin, power, show desktop, battery.
 - `installer/WinDock.nsi`: per-user NSIS installer that writes the same HKCU Run value as `StartupService`.
 
+- `Services/Elevation.cs`: admin mode. Handles relaunching elevated or unelevated, the `WinDock (Administrator)` logon task (XML with an SD that lets the user run it), and `ShellExecuteUnelevated` (IShellDispatch2 via the desktop folder view) so an elevated dock launches apps with normal rights.
+- `Services/HardwareSensors.cs`: LibreHardwareMonitorLib 0.9.6 (PawnIO, no WinRing0). Only works elevated; sampled on a background thread. `GpuMonitor` and `NetworkMonitor` also sample off the UI thread.
+
 ## Design rules
 
 - The dock window is a full-edge, layered, `WS_EX_NOACTIVATE` window. Pixels with alpha 0 are click-through, so the shelf and the hover zone are painted with at least alpha 1 (`HitBrush`). Don't let the dock take focus: click-to-minimize relies on the app staying in the foreground.
 - Geometry works in (u, v): u runs along the edge and v outward from it, in DIPs. Convert with `UVRect` / `ScreenToUV`; screen px via `ToScreen`.
-- The HKCU Run key is the source of truth for "start with Windows". On startup the app reads it into settings and never deletes it.
+- Anything that can take more than a few ms (PDH, LHM, adapter enumeration) runs off the UI thread; the dock animates on it.
+- Running packaged apps are keyed by AUMID (`shell:AppsFolder\<AUMID>`), never by their WindowsApps exe.
+- An elevated instance relabels its mutex and activation event to Medium integrity (`Elevation.AllowMediumIntegrityAccess`) so normal-rights launches can find it.
+- Start-at-sign-in is the HKCU Run key, or in admin mode the admin logon task. `StartupService.IsEnabled()` checks both; `StartupService.Apply()` picks the right one.

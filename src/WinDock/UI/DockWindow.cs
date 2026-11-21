@@ -136,6 +136,8 @@ public sealed partial class DockWindow : Window
         _widgetTimer.Stop();
         _tracker.Dispose();
         _gpu.Dispose();
+        _sensors.Dispose();
+        _net.Dispose();
         StopRendering();
         UnregisterAppBar();
         UnregisterHotkey();

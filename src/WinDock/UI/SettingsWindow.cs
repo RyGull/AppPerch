@@ -59,6 +59,7 @@ public sealed class SettingsWindow : Window
         _tabs.Items.Add(Tab("Behavior", BuildBehavior()));
         _tabs.Items.Add(Tab("Appearance", BuildAppearance()));
         _tabs.Items.Add(Tab("Items", BuildItems()));
+        _tabs.Items.Add(Tab("Widgets", BuildWidgets()));
         _tabs.Items.Add(Tab("About", BuildAbout()));
         Content = new Border { Padding = new Thickness(10), Child = _tabs };
 
@@ -237,7 +238,7 @@ public sealed class SettingsWindow : Window
             Check("Start WinDock when I sign in", () => _s.StartWithWindows, v =>
             {
                 _s.StartWithWindows = v;
-                StartupService.Set(v);
+                StartupService.Apply(v, _s.RunAsAdmin);
             }),
             Header("Position"),
             Row("Monitor", monitors),
@@ -566,6 +567,102 @@ public sealed class SettingsWindow : Window
         _itemList.SelectedIndex = Math.Min(i, _s.Items.Count - 1);
     }
 
+    public void SelectTab(string header)
+    {
+        foreach (TabItem t in _tabs.Items)
+            if (t.Header is TextBlock tb && tb.Text.Equals(header, StringComparison.OrdinalIgnoreCase))
+                _tabs.SelectedItem = t;
+    }
+
+    // ---------------------------------------------------------------- Widgets / sensors
+
+    private TextBlock? _sensorStatus;
+    private Button? _installDriver;
+
+    private UIElement BuildWidgets()
+    {
+        var admin = new CheckBox
+        {
+            Content = "Run WinDock as administrator",
+            IsChecked = _s.RunAsAdmin,
+            Margin = new Thickness(0, 5, 0, 5),
+        };
+        admin.Click += (_, _) => App.Instance.SetRunAsAdmin(admin.IsChecked == true);
+
+        _sensorStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) };
+        _installDriver = Btn("Install PawnIO sensor driver…", InstallDriver);
+        var restart = Btn("Restart sensors", () =>
+        {
+            _dock.Sensors.Restart();
+            Dispatcher.BeginInvoke(UpdateSensorStatus, DispatcherPriority.Background);
+        });
+        UpdateSensorStatus();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        timer.Tick += (_, _) => UpdateSensorStatus();
+        timer.Start();
+        Closed += (_, _) => timer.Stop();
+
+        return Page(
+            Header("Administrator mode"),
+            new TextBlock { Text = Elevation.IsElevated ? "WinDock is running as administrator." : "WinDock is running with normal rights.", Margin = new Thickness(0, 0, 0, 4) },
+            admin,
+            Note("Needed for CPU and memory temperatures. Apps you launch from the dock still start with normal rights " +
+                 "(unless the item is set to run as administrator). Windows blocks dragging files from Explorer onto an " +
+                 "administrator window, so drag-and-drop onto the dock is unavailable in this mode; use right-click → Dock → Add instead. " +
+                 "Start-at-sign-in uses a scheduled task, so there's no UAC prompt each time you sign in."),
+            Header("Hardware sensors"),
+            _sensorStatus,
+            Buttons(_installDriver, restart),
+            Note("CPU and memory temperatures come from LibreHardwareMonitor through the PawnIO driver, installed with winget " +
+                 "(package namazso.PawnIO). GPU temperature works as administrator even without PawnIO. Memory temperature needs " +
+                 "DIMMs with a temperature sensor (mostly DDR5); most DDR4 modules don't have one."),
+            Header("Units"),
+            Check("Show temperatures in °F", () => _s.TemperatureFahrenheit, v => _s.TemperatureFahrenheit = v),
+            Check("Show network speed in bits per second (Mb/s)", () => _s.NetworkBits, v => _s.NetworkBits = v),
+            Header("Available widgets"),
+            Note("Clock (with AM/PM), CPU, GPU and memory usage, CPU / GPU / memory temperature, network up/down, Recycle Bin, " +
+                 "power, show desktop and battery. Add them from the Items tab or right-click the dock → Dock → Add widget."));
+    }
+
+    private void UpdateSensorStatus()
+    {
+        if (_sensorStatus == null || _installDriver == null) return;
+        bool pawn = HardwareSensors.IsPawnIoInstalled();
+        _installDriver.IsEnabled = !pawn;
+        _installDriver.Content = pawn ? "PawnIO driver installed" : "Install PawnIO sensor driver…";
+        var st = _dock.Sensors.Status;
+        _sensorStatus.Text = st switch
+        {
+            SensorStatus.Running => $"Sensors running. CPU {Fmt(_dock.Sensors.CpuTemp)}, GPU {Fmt(_dock.Sensors.GpuTemp)}, memory {Fmt(_dock.Sensors.MemoryTemp)}.",
+            SensorStatus.DriverMissing => $"Running without the PawnIO driver: GPU {Fmt(_dock.Sensors.GpuTemp)}; CPU and memory temperatures need PawnIO.",
+            SensorStatus.NeedsAdmin => "Temperature sensors need administrator mode (above).",
+            SensorStatus.Starting => "Sensors starting…",
+            SensorStatus.Failed => "Sensors failed to start: " + _dock.Sensors.Error,
+            _ => "Sensors are off. They start when a temperature widget is on the dock.",
+        };
+        string Fmt(double c) => Widgets.WidgetRenderer.FormatTemp(c, _s.TemperatureFahrenheit);
+    }
+
+    private async void InstallDriver()
+    {
+        if (_installDriver != null) _installDriver.IsEnabled = false;
+        int? code = await HardwareSensors.InstallPawnIoAsync();
+        if (code == null)
+        {
+            MessageBox.Show(this,
+                "winget (App Installer) isn't available on this PC.\n\nInstall PawnIO from its official releases page " +
+                "(github.com/namazso/PawnIO.Setup/releases), then click Restart sensors.",
+                "WinDock", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        else if (!HardwareSensors.IsPawnIoInstalled())
+        {
+            MessageBox.Show(this, $"PawnIO didn't install (winget exit code {code}). See the winget window for details.",
+                "WinDock", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        _dock.Sensors.Restart();
+        UpdateSensorStatus();
+    }
+
     public void SelectItem(string id)
     {
         _tabs.SelectedIndex = 3;
@@ -656,8 +753,28 @@ public sealed class SettingsWindow : Window
             case DockItemKind.Widget:
                 p.Children.Add(EnumRow("Widget", () => item.Widget, v => item.Widget = v));
                 if (item.Widget == WidgetKind.Clock)
+                {
                     p.Children.Add(TextRow("Time format", () => item.Format, v => item.Format = string.IsNullOrWhiteSpace(v) ? null : v,
-                        ".NET format, e.g. HH:mm, h:mm, HH:mm:ss. Empty = system short time."));
+                        ".NET format, e.g. HH:mm, h:mm, HH:mm:ss. Empty = Windows short time."));
+                    var ampm = new ComboBox { MinWidth = 220, HorizontalAlignment = HorizontalAlignment.Left };
+                    ampm.Items.Add(new ComboBoxItem { Content = "Follow Windows time format", Tag = "auto" });
+                    ampm.Items.Add(new ComboBoxItem { Content = "Show AM/PM", Tag = "on" });
+                    ampm.Items.Add(new ComboBoxItem { Content = "Hide AM/PM", Tag = "off" });
+                    string cur = item.ShowAmPm == null ? "auto" : item.ShowAmPm.Value ? "on" : "off";
+                    ampm.SelectedItem = ampm.Items.Cast<ComboBoxItem>().First(i => (string)i.Tag == cur);
+                    ampm.SelectionChanged += (_, _) =>
+                    {
+                        item.ShowAmPm = (ampm.SelectedItem as ComboBoxItem)?.Tag switch { "on" => true, "off" => false, _ => null };
+                        Changed();
+                    };
+                    p.Children.Add(Row("AM/PM", ampm));
+                    p.Children.Add(EnumRow("Clicking opens", () => item.ClockClick, v => item.ClockClick = v, v => v switch
+                    {
+                        ClockClick.CalendarFlyout => "Windows calendar flyout",
+                        ClockClick.OutlookCalendar => "Outlook calendar",
+                        _ => "Clock app",
+                    }));
+                }
                 break;
             default:
                 p.Children.Add(Note("Separators group icons. Drag them like any other item."));

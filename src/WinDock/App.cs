@@ -36,10 +36,22 @@ public sealed class App : Application
         Log.Write($"WinDock {VersionString} starting");
 
         Settings = DockSettings.Load();
-        // The Run key is the source of truth (the installer writes it); keep the setting in sync with it
-        // and re-point it if the exe has moved.
+
+        // "Run as administrator": hand over to an elevated instance (the logon task avoids a UAC prompt).
+        if (Settings.RunAsAdmin && !Elevation.IsElevated)
+        {
+            if ((Elevation.AdminTaskExists() && Elevation.RunAdminTask()) || Elevation.RelaunchElevated())
+            {
+                Shutdown();
+                return;
+            }
+            Log.Write("Elevation declined; running with normal rights.");
+        }
+
+        // Start-at-sign-in is the Run key (normal) or the admin logon task (elevated). Those are the source
+        // of truth because the installer writes the Run key; keep the setting in sync with them.
         Settings.StartWithWindows = StartupService.IsEnabled();
-        if (Settings.StartWithWindows) StartupService.Set(true);
+        StartupService.Apply(Settings.StartWithWindows, Settings.RunAsAdmin);
 
         _dock = new DockWindow(Settings);
         _dock.Show();
@@ -103,7 +115,30 @@ public sealed class App : Application
         };
     }
 
-    public void ShowSettings(string? selectItemId = null)
+    /// <summary>Turns admin mode on/off and restarts WinDock at the right integrity level.</summary>
+    public void SetRunAsAdmin(bool enabled)
+    {
+        if (enabled == Settings.RunAsAdmin && enabled == Elevation.IsElevated) return;
+        Settings.RunAsAdmin = enabled;
+        Settings.Save();
+        if (enabled && !Elevation.IsElevated)
+        {
+            if (Elevation.RelaunchElevated()) Shutdown();
+            else
+            {
+                Settings.RunAsAdmin = false; // UAC cancelled
+                Settings.Save();
+                MessageBox.Show("WinDock is still running with normal rights because the administrator prompt was cancelled.", "WinDock");
+            }
+        }
+        else if (!enabled && Elevation.IsElevated)
+        {
+            StartupService.Apply(Settings.StartWithWindows, runAsAdmin: false); // swap the logon task for the Run key while we can
+            if (Elevation.RelaunchUnelevated()) Shutdown();
+        }
+    }
+
+    public void ShowSettings(string? selectItemId = null, string? tab = null)
     {
         if (_dock == null) return;
         if (_settingsWindow == null || !_settingsWindow.IsLoaded)
@@ -113,6 +148,7 @@ public sealed class App : Application
             _settingsWindow.Show();
         }
         if (selectItemId != null) _settingsWindow.SelectItem(selectItemId);
+        if (tab != null) _settingsWindow.SelectTab(tab);
         if (_settingsWindow.WindowState == WindowState.Minimized) _settingsWindow.WindowState = WindowState.Normal;
         _settingsWindow.Activate();
     }

@@ -199,7 +199,11 @@ public sealed partial class DockWindow
     {
         switch (entry.Item.Widget)
         {
-            case WidgetKind.Clock: AppLauncher.Open("ms-clock:"); break;
+            case WidgetKind.Clock: OpenClockTarget(entry.Item.ClockClick); break;
+            case WidgetKind.CpuTemp:
+            case WidgetKind.GpuTemp:
+            case WidgetKind.MemoryTemp: ShowContextMenu(entry); break;
+            case WidgetKind.Network: AppLauncher.Open("ms-settings:network-status"); break;
             case WidgetKind.Cpu:
             case WidgetKind.Gpu:
             case WidgetKind.Memory: AppLauncher.Open("taskmgr.exe"); break;
@@ -208,6 +212,29 @@ public sealed partial class DockWindow
             case WidgetKind.ShowDesktop: PowerActions.ShowDesktop(); break;
             case WidgetKind.Battery: AppLauncher.Open("ms-settings:batterysaver"); break;
         }
+    }
+
+    public static void OpenClockTarget(ClockClick target)
+    {
+        switch (target)
+        {
+            case ClockClick.OutlookCalendar: AppLauncher.Open("outlookcal:"); break;
+            case ClockClick.ClockApp: AppLauncher.Open("ms-clock:"); break;
+            default: ShowCalendarFlyout(); break;
+        }
+    }
+
+    /// <summary>Opens the taskbar's date/time calendar flyout with its documented shortcut, Win+Alt+D.</summary>
+    private static void ShowCalendarFlyout()
+    {
+        const byte VK_LWIN = 0x5B, VK_MENU = 0x12, VK_D = 0x44;
+        const uint KEYUP = 0x2;
+        NativeMethods.keybd_event(VK_LWIN, 0, 0, UIntPtr.Zero);
+        NativeMethods.keybd_event(VK_MENU, 0, 0, UIntPtr.Zero);
+        NativeMethods.keybd_event(VK_D, 0, 0, UIntPtr.Zero);
+        NativeMethods.keybd_event(VK_D, 0, KEYUP, UIntPtr.Zero);
+        NativeMethods.keybd_event(VK_MENU, 0, KEYUP, UIntPtr.Zero);
+        NativeMethods.keybd_event(VK_LWIN, 0, KEYUP, UIntPtr.Zero);
     }
 
     // ---------------------------------------------------------------- reorder drag

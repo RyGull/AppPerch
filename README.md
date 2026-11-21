@@ -9,7 +9,7 @@ A modern, customisable application dock for Windows 10 and 11, inspired by Rocke
 - **Magnifying dock** on any screen edge and monitor, with smooth or parabolic zoom, adjustable size, spacing, zoom amount and speed.
 - **Running apps**: indicators, window-count badges, unpinned apps shown automatically, click to focus or minimize, window cycling, and **live window previews**.
 - **Stacks**: pin a folder and it pops out as a grid, fan or list. Drag files out of it.
-- **Widgets**: clock, CPU, GPU, RAM, Recycle Bin, power menu, show desktop, battery.
+- **Widgets**: clock (AM/PM, opens the calendar), CPU / GPU / RAM usage, CPU / GPU / RAM temperature, network up/down, RAM, Recycle Bin, power menu, show desktop, battery.
 - **Themes**: acrylic, Mica, blur, solid, gradient + reflection, or none. Follows Windows light/dark mode and the accent colour. Themes are JSON files you can share.
 - **Auto-hide**: auto-hide, hide when a window overlaps, or reserve screen space like the taskbar. Hides behind full-screen apps.
 - **Drag & drop**: reorder, drag off to remove, drop from Explorer to pin, drop files onto an app to open them with it.
@@ -30,6 +30,14 @@ The installer puts WinDock in `%LOCALAPPDATA%\Programs\WinDock` and adds it to `
 Right-click the dock or the tray icon for options. Settings live in `%APPDATA%\WinDock`.
 
 Builds are not code-signed, so SmartScreen will warn on first run (More info → Run anyway).
+
+## Temperatures & admin mode
+
+CPU and memory temperatures need two things:
+1. **Run WinDock as administrator** (Settings → Widgets). Start-at-sign-in then uses a scheduled task, so there's no UAC prompt each time. Apps you launch still get normal rights.
+2. **The PawnIO driver.** The installer can add it, or use Settings → Widgets → *Install PawnIO sensor driver*. Both use `winget install namazso.PawnIO`.
+
+GPU temperature needs admin mode but not PawnIO. Windows doesn't allow dragging files from Explorer onto an administrator window, so in admin mode add items from the right-click menu instead.
 
 ## Usage
 
