@@ -73,7 +73,7 @@ public sealed partial class DockWindow
                 if (menu.Items.Count > 0) menu.Items.Add(new Separator());
                 if (!entry.IsSeparator)
                 {
-                    menu.Items.Add(Item("Properties…", () => App.Instance.ShowSettings(entry.Item.Id)));
+                    menu.Items.Add(Item("Properties…", () => App.Instance.ShowSettings(this, entry.Item.Id)));
                     menu.Items.Add(Item("Fix icon…", () => FixIcon(entry)));
                 }
                 menu.Items.Add(Item(entry.IsSeparator ? "Remove separator" : "Remove from dock", () =>
@@ -246,7 +246,7 @@ public sealed partial class DockWindow
                     menu.Items.Add(Item("Task Manager", () => AppLauncher.Open("taskmgr.exe")));
                 menu.Items.Add(Item("Show in °F", () => { _settings.TemperatureFahrenheit = !_settings.TemperatureFahrenheit; SaveAndRebuild(); UpdateWidgets(); },
                     check: _settings.TemperatureFahrenheit));
-                menu.Items.Add(Item("Sensor settings…", () => App.Instance.ShowSettings(tab: "Widgets")));
+                menu.Items.Add(Item("Sensor settings…", () => App.Instance.ShowSettings(this, tab: "Widgets")));
                 break;
             case WidgetKind.Network:
                 menu.Items.Add(Item("Show bits per second (Mb/s)", () => { _settings.NetworkBits = !_settings.NetworkBits; SaveAndRebuild(); UpdateWidgets(); },
@@ -294,7 +294,14 @@ public sealed partial class DockWindow
                 Item("Reserve screen space", () => SetAutoHide(AutoHideMode.ReserveSpace), check: _settings.AutoHide == AutoHideMode.ReserveSpace)),
             Item("Lock items", () => { _settings.LockItems = !_settings.LockItems; SaveAndRebuild(); }, check: _settings.LockItems),
             new Separator(),
-            Item("Settings…", () => App.Instance.ShowSettings()),
+            Sub("New dock",
+                Item("Top", () => App.Instance.AddDock(DockEdge.Top, _settings.MonitorIndex)),
+                Item("Bottom", () => App.Instance.AddDock(DockEdge.Bottom, _settings.MonitorIndex)),
+                Item("Left", () => App.Instance.AddDock(DockEdge.Left, _settings.MonitorIndex)),
+                Item("Right", () => App.Instance.AddDock(DockEdge.Right, _settings.MonitorIndex))),
+            Item("Remove this dock", () => App.Instance.RemoveDock(this), enabled: !_settings.IsPrimary),
+            new Separator(),
+            Item("Settings…", () => App.Instance.ShowSettings(this)),
             Item("Exit WinDock", () => Application.Current.Shutdown()));
         return dock;
     }

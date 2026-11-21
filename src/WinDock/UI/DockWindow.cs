@@ -135,9 +135,7 @@ public sealed partial class DockWindow : Window
         _pollTimer.Stop();
         _widgetTimer.Stop();
         _tracker.Dispose();
-        _gpu.Dispose();
-        _sensors.Dispose();
-        _net.Dispose();
+        SharedMonitors.Release(this);
         StopRendering();
         UnregisterAppBar();
         UnregisterHotkey();
@@ -248,7 +246,7 @@ public sealed partial class DockWindow : Window
         };
         _windowRectPx = r;
 
-        IntPtr after = _settings.Layer == DockLayer.Topmost ? NativeMethods.HWND_TOPMOST
+        IntPtr after = _settings.Layer == DockLayer.Topmost || _raised ? NativeMethods.HWND_TOPMOST
             : _settings.Layer == DockLayer.Desktop ? NativeMethods.HWND_BOTTOM : NativeMethods.HWND_NOTOPMOST;
         NativeMethods.SetWindowPos(_hwnd, after, r.Left, r.Top, r.Width, r.Height, NativeMethods.SWP_NOACTIVATE);
         RequestFrame();
@@ -332,6 +330,7 @@ public sealed partial class DockWindow : Window
 
         UpdatePreviewHover(inZone);
         UpdateHideTarget(inZone, onMonitor, u, v);
+        UpdateRaise(inZone);
     }
 
     private bool KeepOpen => _menuOpenCount > 0 || _openStack != null || _dragEntry != null || _externalDragActive;
@@ -417,6 +416,66 @@ public sealed partial class DockWindow : Window
         if (IsOwnWindow(fg) || IsDesktopWindow(fg) || NativeMethods.IsIconic(fg)) return false;
         var r = NativeMethods.GetVisibleWindowRect(fg);
         return r.Intersects(_shelfScreenRect);
+    }
+
+    // ---------------------------------------------------------------- raise on hover
+
+    private bool _raised;
+    private double _raiseCandidateSince = -1;
+    private IntPtr _lowerBelow;
+
+    /// <summary>
+    /// For the Normal / Desktop layers: lift the dock above everything while it's hovered (after the show
+    /// delay, so passing over it doesn't pop it up), then put it back behind the window it was under.
+    /// </summary>
+    private void UpdateRaise(bool inZone)
+    {
+        if (_settings.Layer == DockLayer.Topmost || !_settings.RaiseOnHover)
+        {
+            if (_raised) Lower();
+            return;
+        }
+        if (inZone || (_raised && KeepOpen))
+        {
+            if (_raised) return;
+            if (_raiseCandidateSince < 0) _raiseCandidateSince = Now;
+            if ((Now - _raiseCandidateSince) * 1000 >= Math.Max(80, _settings.ShowDelayMs)) Raise();
+        }
+        else
+        {
+            _raiseCandidateSince = -1;
+            if (_raised && Now - _lastInZoneTime > 0.35) Lower();
+        }
+    }
+
+    private void Raise()
+    {
+        // Remember the window above us so we can return beneath it.
+        var fg = NativeMethods.GetForegroundWindow();
+        _lowerBelow = IsOwnWindow(fg) || IsDesktopWindow(fg) ? IntPtr.Zero : fg;
+        NativeMethods.SetWindowPos(_hwnd, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0,
+            NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+        _backdrop.Restack(_hwnd, topmost: true);
+        _raised = true;
+    }
+
+    private void Lower()
+    {
+        _raised = false;
+        const uint flags = NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE;
+        NativeMethods.SetWindowPos(_hwnd, NativeMethods.HWND_NOTOPMOST, 0, 0, 0, 0, flags);
+        if (_settings.Layer == DockLayer.Desktop)
+            NativeMethods.SetWindowPos(_hwnd, NativeMethods.HWND_BOTTOM, 0, 0, 0, 0, flags);
+        else
+        {
+            // Back under whatever is in front now (or the window that was in front when we rose).
+            var fg = NativeMethods.GetForegroundWindow();
+            var above = !IsOwnWindow(fg) && !IsDesktopWindow(fg) && NativeMethods.IsWindow(fg) ? fg
+                : NativeMethods.IsWindow(_lowerBelow) ? _lowerBelow : IntPtr.Zero;
+            if (above != IntPtr.Zero && !NativeMethods.IsIconic(above))
+                NativeMethods.SetWindowPos(_hwnd, above, 0, 0, 0, 0, flags);
+        }
+        _backdrop.Restack(_hwnd, topmost: false);
     }
 
     public void ToggleUserHidden()

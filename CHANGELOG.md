@@ -3,6 +3,16 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [0.4.0] - 2026-11-21
+
+### Added
+- **Multiple docks**, e.g. one at the top and one at the bottom. Add them from right-click → Dock → New dock (Top / Bottom / Left / Right), the tray menu, or Settings → General → Docks. Each dock has its own items, edge, monitor, theme, size, zoom and auto-hide, stored in `%APPDATA%\WinDock\docks\*.json`.
+  - New docks start with a clock and don't list running apps; those stay on the main dock unless you turn them on.
+  - The main dock keeps the app-wide options: start at sign-in and administrator mode.
+  - Remove an extra dock from its right-click menu or its settings.
+  - Hardware, GPU and network monitors are shared between docks, so the sensor driver is only opened once.
+- **Bring to front on hover**: with the "Normal" or "On the desktop" window layer, hovering the dock (after the show delay) lifts it above all windows. When the cursor leaves, it returns behind the window it was under. On by default (Settings → General); "Always on top" is unchanged.
+
 ## [0.3.0] - 2026-11-21
 
 ### Added

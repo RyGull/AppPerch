@@ -36,7 +36,7 @@ public sealed class SettingsWindow : Window
     {
         _s = settings;
         _dock = dock;
-        Title = "WinDock Settings";
+        Title = $"WinDock Settings – {settings.DisplayName}";
         Width = 820;
         Height = 680;
         MinWidth = 640;
@@ -235,10 +235,11 @@ public sealed class SettingsWindow : Window
 
         return Page(
             Header("Startup"),
-            Check("Start WinDock when I sign in", () => _s.StartWithWindows, v =>
+            Check("Start WinDock when I sign in", () => App.Instance.Settings.StartWithWindows, v =>
             {
-                _s.StartWithWindows = v;
-                StartupService.Apply(v, _s.RunAsAdmin);
+                App.Instance.Settings.StartWithWindows = v;
+                App.Instance.Settings.Save();
+                StartupService.Apply(v, App.Instance.Settings.RunAsAdmin);
             }),
             Header("Position"),
             Row("Monitor", monitors),
@@ -251,6 +252,15 @@ public sealed class SettingsWindow : Window
                 DockLayer.Normal => "Normal",
                 _ => "On the desktop (behind windows)",
             }),
+            Check("Bring the dock to the front while hovering it", () => _s.RaiseOnHover, v => _s.RaiseOnHover = v,
+                "With \"Normal\" or \"On the desktop\" layers: hovering lifts the dock above other windows until the cursor leaves."),
+            Header("Docks"),
+            Note(_s.IsPrimary
+                ? "This is the main dock. It also holds the app-wide options (start at sign-in, administrator mode)."
+                : "This is an extra dock with its own items and settings."),
+            Buttons(
+                Btn("New dock", () => App.Instance.AddDock(null, _s.MonitorIndex)),
+                Btn("Remove this dock", () => App.Instance.RemoveDock(_dock))),
             Header("Keyboard"),
             TextRow("Show / hide hotkey", () => _s.ToggleHotkey, v => _s.ToggleHotkey = v,
                 "e.g. Ctrl+Alt+D, Win+Shift+Space. Leave empty to disable."),
@@ -280,9 +290,9 @@ public sealed class SettingsWindow : Window
         {
             var s = JsonSerializer.Deserialize<DockSettings>(File.ReadAllText(dlg.FileName), DockSettings.JsonOptions)
                     ?? throw new InvalidDataException("Empty file");
-            App.Instance.ReplaceSettings(s);
+            App.Instance.ReplaceSettings(_dock, s);
             Close();
-            App.Instance.ShowSettings();
+            App.Instance.ShowSettings(_dock);
         }
         catch (Exception ex)
         {
@@ -294,9 +304,9 @@ public sealed class SettingsWindow : Window
     {
         if (MessageBox.Show(this, "Reset all settings and items to defaults?", "WinDock", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             return;
-        App.Instance.ReplaceSettings(DockSettings.CreateDefault());
+        App.Instance.ReplaceSettings(_dock, _s.IsPrimary ? DockSettings.CreateDefault() : DockSettings.CreateExtraDock(_s.Edge, _s.MonitorIndex));
         Close();
-        App.Instance.ShowSettings();
+        App.Instance.ShowSettings(_dock);
     }
 
     // ---------------------------------------------------------------- Behavior
@@ -584,7 +594,7 @@ public sealed class SettingsWindow : Window
         var admin = new CheckBox
         {
             Content = "Run WinDock as administrator",
-            IsChecked = _s.RunAsAdmin,
+            IsChecked = App.Instance.Settings.RunAsAdmin,
             Margin = new Thickness(0, 5, 0, 5),
         };
         admin.Click += (_, _) => App.Instance.SetRunAsAdmin(admin.IsChecked == true);
@@ -811,7 +821,7 @@ public sealed class SettingsWindow : Window
                  "• Right-click any icon, or empty shelf space, for options.\n" +
                  "• Themes are JSON files: copy one from the themes folder and edit it."),
             Header("Files"),
-            Note("Settings: " + DockSettings.SettingsPath),
+            Note("Settings: " + (_s.FilePath ?? DockSettings.SettingsPath)),
             Note("Themes: " + DockSettings.ThemesDirectory),
             Note("Log: " + Log.PathName),
             Buttons(Btn("Open log", () => AppLauncher.Open(Log.PathName))));

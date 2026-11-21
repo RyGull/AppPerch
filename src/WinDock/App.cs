@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Windows;
@@ -13,11 +14,14 @@ namespace WinDock;
 
 public sealed class App : Application
 {
-    private DockWindow? _dock;
-    private SettingsWindow? _settingsWindow;
+    private readonly List<DockWindow> _docks = new();
+    private readonly Dictionary<DockWindow, SettingsWindow> _settingsWindows = new();
     private Forms.NotifyIcon? _tray;
 
+    /// <summary>The main dock's settings, which also hold the app-wide options (start at sign-in, admin mode).</summary>
     public DockSettings Settings { get; private set; } = new();
+
+    public IReadOnlyList<DockWindow> Docks => _docks;
 
     public static App Instance => (App)Current;
 
@@ -53,8 +57,8 @@ public sealed class App : Application
         Settings.StartWithWindows = StartupService.IsEnabled();
         StartupService.Apply(Settings.StartWithWindows, Settings.RunAsAdmin);
 
-        _dock = new DockWindow(Settings);
-        _dock.Show();
+        OpenDock(Settings);
+        foreach (var extra in DockSettings.LoadExtraDocks()) OpenDock(extra);
 
         CreateTray();
 
@@ -62,28 +66,73 @@ public sealed class App : Application
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
     }
 
+    private DockWindow OpenDock(DockSettings s)
+    {
+        var dock = new DockWindow(s);
+        _docks.Add(dock);
+        dock.Show();
+        return dock;
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
-        _dock?.Cleanup();
+        foreach (var d in _docks)
+        {
+            d.Cleanup();
+            try { d.Settings.Save(); } catch (Exception ex) { Log.Write("Save on exit failed: " + ex.Message); }
+        }
+        SharedMonitors.DisposeAll();
         if (_tray != null)
         {
             _tray.Visible = false;
             _tray.Dispose();
         }
-        try { Settings.Save(); } catch (Exception ex) { Log.Write("Save on exit failed: " + ex.Message); }
         base.OnExit(e);
     }
 
     private void OnUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
     {
         if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Color or UserPreferenceCategory.VisualStyle)
-            Dispatcher.BeginInvoke(() => _dock?.ApplySettings());
+            Dispatcher.BeginInvoke(() => _docks.ForEach(d => d.ApplySettings()));
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>
-        Dispatcher.BeginInvoke(() => _dock?.ApplySettings());
+        Dispatcher.BeginInvoke(() => _docks.ForEach(d => d.ApplySettings()));
+
+    // ---------------------------------------------------------------- docks
+
+    /// <summary>Adds a dock on the given edge (default: the first edge no dock uses yet).</summary>
+    public DockWindow AddDock(DockEdge? edge = null, int monitorIndex = -1)
+    {
+        var used = _docks.Where(d => d.Settings.MonitorIndex == monitorIndex).Select(d => d.Settings.Edge).ToHashSet();
+        var chosen = edge ?? new[] { DockEdge.Top, DockEdge.Bottom, DockEdge.Left, DockEdge.Right }.FirstOrDefault(x => !used.Contains(x), DockEdge.Top);
+        var s = DockSettings.CreateExtraDock(chosen, monitorIndex);
+        s.Save();
+        var dock = OpenDock(s);
+        ShowSettings(dock);
+        return dock;
+    }
+
+    /// <summary>Removes an extra dock and deletes its settings file. The main dock can't be removed.</summary>
+    public void RemoveDock(DockWindow dock)
+    {
+        if (dock.Settings.IsPrimary)
+        {
+            MessageBox.Show("The main dock can't be removed. You can remove extra docks, or hide this one with the show/hide hotkey.", "WinDock");
+            return;
+        }
+        if (MessageBox.Show($"Remove the {dock.Settings.DisplayName} and its items?", "WinDock",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (_settingsWindows.TryGetValue(dock, out var w)) w.Close();
+        _docks.Remove(dock);
+        dock.Cleanup();
+        dock.Close();
+        dock.Settings.DeleteFile();
+    }
+
+    // ---------------------------------------------------------------- tray
 
     private void CreateTray()
     {
@@ -102,18 +151,29 @@ public sealed class App : Application
         }
 
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Settings…", null, (_, _) => ShowSettings());
-        menu.Items.Add("Show / hide dock", null, (_, _) => _dock?.ToggleUserHidden());
-        menu.Items.Add("Open data folder", null, (_, _) => AppLauncher.Open(DockSettings.DataDirectory));
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add($"WinDock {VersionString}", null, null!).Enabled = false;
-        menu.Items.Add("Exit", null, (_, _) => Shutdown());
+        menu.Opening += (_, _) => BuildTrayMenu(menu);
+        BuildTrayMenu(menu);
         _tray.ContextMenuStrip = menu;
         _tray.MouseClick += (_, e) =>
         {
             if (e.Button == Forms.MouseButtons.Left) ShowSettings();
         };
     }
+
+    private void BuildTrayMenu(Forms.ContextMenuStrip menu)
+    {
+        menu.Items.Clear();
+        foreach (var d in _docks.ToList())
+            menu.Items.Add($"{d.Settings.DisplayName} settings…", null, (_, _) => ShowSettings(d));
+        menu.Items.Add("New dock", null, (_, _) => AddDock());
+        menu.Items.Add("Show / hide docks", null, (_, _) => _docks.ForEach(d => d.ToggleUserHidden()));
+        menu.Items.Add("Open data folder", null, (_, _) => AppLauncher.Open(DockSettings.DataDirectory));
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add($"WinDock {VersionString}", null, null!).Enabled = false;
+        menu.Items.Add("Exit", null, (_, _) => Shutdown());
+    }
+
+    // ---------------------------------------------------------------- admin mode / settings
 
     /// <summary>Turns admin mode on/off and restarts WinDock at the right integrity level.</summary>
     public void SetRunAsAdmin(bool enabled)
@@ -138,27 +198,40 @@ public sealed class App : Application
         }
     }
 
-    public void ShowSettings(string? selectItemId = null, string? tab = null)
+    /// <summary>Opens the settings window for a dock (the main dock by default).</summary>
+    public void ShowSettings(DockWindow? dock = null, string? selectItemId = null, string? tab = null)
     {
-        if (_dock == null) return;
-        if (_settingsWindow == null || !_settingsWindow.IsLoaded)
+        dock ??= _docks.FirstOrDefault();
+        if (dock == null) return;
+        if (!_settingsWindows.TryGetValue(dock, out var w) || !w.IsLoaded)
         {
-            _settingsWindow = new SettingsWindow(Settings, _dock);
-            _settingsWindow.Closed += (_, _) => _settingsWindow = null;
-            _settingsWindow.Show();
+            w = new SettingsWindow(dock.Settings, dock);
+            _settingsWindows[dock] = w;
+            w.Closed += (_, _) =>
+            {
+                if (_settingsWindows.TryGetValue(dock, out var cur) && cur == w) _settingsWindows.Remove(dock);
+            };
+            w.Show();
         }
-        if (selectItemId != null) _settingsWindow.SelectItem(selectItemId);
-        if (tab != null) _settingsWindow.SelectTab(tab);
-        if (_settingsWindow.WindowState == WindowState.Minimized) _settingsWindow.WindowState = WindowState.Normal;
-        _settingsWindow.Activate();
+        if (selectItemId != null) w.SelectItem(selectItemId);
+        if (tab != null) w.SelectTab(tab);
+        if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
+        w.Activate();
     }
 
-    /// <summary>Replace all settings (import / reset) and rebuild the dock.</summary>
-    public void ReplaceSettings(DockSettings s)
+    /// <summary>Replace one dock's settings (import / reset), keeping which file it lives in.</summary>
+    public void ReplaceSettings(DockWindow dock, DockSettings s)
     {
         s.Normalize();
-        Settings = s;
-        Settings.Save();
-        _dock?.ReplaceSettings(s);
+        s.FilePath = dock.Settings.FilePath;
+        if (dock.Settings.IsPrimary)
+        {
+            // App-wide options stay as they are.
+            s.StartWithWindows = Settings.StartWithWindows;
+            s.RunAsAdmin = Settings.RunAsAdmin;
+            Settings = s;
+        }
+        s.Save();
+        dock.ReplaceSettings(s);
     }
 }

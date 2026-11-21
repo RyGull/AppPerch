@@ -161,6 +161,18 @@ public sealed class BackdropWindow : Window
         }
     }
 
+    /// <summary>Re-inserts the backdrop directly beneath the dock after the dock's z-order changed.</summary>
+    public void Restack(IntPtr dock, bool topmost)
+    {
+        if (_hwnd == IntPtr.Zero || !NativeMethods.IsWindowVisible(_hwnd)) return;
+        // Leaving the topmost band needs an explicit NOTOPMOST first; then slot in under the dock.
+        if (!topmost)
+            NativeMethods.SetWindowPos(_hwnd, NativeMethods.HWND_NOTOPMOST, 0, 0, 0, 0,
+                NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+        NativeMethods.SetWindowPos(_hwnd, dock, 0, 0, 0, 0,
+            NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_NOOWNERZORDER);
+    }
+
     /// <summary>Moves the backdrop to a screen rect (physical px) directly beneath <paramref name="above"/>.</summary>
     public void Place(NativeMethods.RECT r, IntPtr above, bool visible)
     {

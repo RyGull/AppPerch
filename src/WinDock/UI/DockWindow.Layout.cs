@@ -385,9 +385,9 @@ public sealed partial class DockWindow
     // ---------------------------------------------------------------- widgets & stacks
 
     private readonly WidgetState _widgetState = new();
-    private readonly GpuMonitor _gpu = new();
-    private readonly HardwareSensors _sensors = new();
-    private readonly NetworkMonitor _net = new();
+    private static GpuMonitor _gpu => SharedMonitors.Gpu;
+    private static HardwareSensors _sensors => SharedMonitors.Sensors;
+    private static NetworkMonitor _net => SharedMonitors.Network;
 
     public HardwareSensors Sensors => _sensors;
     private int _widgetTick;
@@ -417,13 +417,12 @@ public sealed partial class DockWindow
         }
 
         _widgetState.Now = DateTime.Now;
+        SharedMonitors.Update(this, needGpu, needTemps, needNet);
         if (needCpu) _widgetState.PushCpu(SystemMetrics.CpuUsage());
         if (needGpu)
         {
-            _gpu.Start();
             _widgetState.PushGpu(_gpu.IsSupported ? _gpu.Utilization : double.NaN, _gpu.DedicatedBytes);
         }
-        else _gpu.Stop();
         if (needMem)
         {
             var (load, used, totalBytes) = SystemMetrics.Memory();
@@ -445,7 +444,6 @@ public sealed partial class DockWindow
         _widgetState.NetworkBits = _settings.NetworkBits;
         if (needTemps)
         {
-            _sensors.Start();
             _widgetState.SensorStatus = _sensors.Status;
             _widgetState.CpuTemp = _sensors.CpuTemp;
             _widgetState.GpuTemp = _sensors.GpuTemp;
@@ -454,13 +452,10 @@ public sealed partial class DockWindow
             _widgetState.CpuName = _sensors.CpuName;
             _widgetState.GpuName = _sensors.GpuName;
         }
-        else _sensors.Stop();
         if (needNet)
         {
-            _net.Start();
             _widgetState.PushNetwork(_net.DownBytesPerSec, _net.UpBytesPerSec);
         }
-        else _net.Stop();
 
         if (_widgetTick % 5 == 0) RefreshStackPreviews(force: false);
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -43,6 +44,8 @@ public sealed class DockSettings
     public DockLayer Layer { get; set; } = DockLayer.Topmost;
     public string ToggleHotkey { get; set; } = "Ctrl+Alt+D";
     public bool LockItems { get; set; }
+    /// <summary>When the layer isn't "always on top", hovering the dock brings it above other windows until the cursor leaves.</summary>
+    public bool RaiseOnHover { get; set; } = true;
     /// <summary>Run the dock elevated (needed for CPU/memory temperature sensors). Apps are still launched with normal rights.</summary>
     public bool RunAsAdmin { get; set; }
 
@@ -108,45 +111,107 @@ public sealed class DockSettings
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
+    [JsonIgnore]
+    public static string DocksDirectory => Path.Combine(DataDirectory, "docks");
+
+    /// <summary>File this dock's settings live in. Null = the main dock (settings.json).</summary>
+    [JsonIgnore]
+    public string? FilePath { get; set; }
+
+    [JsonIgnore]
+    public bool IsPrimary => FilePath == null || string.Equals(FilePath, SettingsPath, StringComparison.OrdinalIgnoreCase);
+
+    [JsonIgnore]
+    public string DisplayName => (IsPrimary ? "Main" : Edge.ToString()) + " dock"
+        + (MonitorIndex >= 0 ? $" (monitor {MonitorIndex + 1})" : "");
+
+    /// <summary>Loads the main dock's settings (creating defaults on first run).</summary>
     public static DockSettings Load()
     {
-        try
-        {
-            if (File.Exists(SettingsPath))
-            {
-                var json = File.ReadAllText(SettingsPath);
-                var s = JsonSerializer.Deserialize<DockSettings>(json, JsonOptions);
-                if (s != null)
-                {
-                    s.Normalize();
-                    return s;
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            // Corrupt settings: keep a copy for the user, start fresh.
-            try { File.Copy(SettingsPath, SettingsPath + ".corrupt", true); } catch { }
-            Services.Log.Write("Settings load failed: " + ex.Message);
-        }
-
+        var s = LoadFile(SettingsPath);
+        if (s != null) return s;
         var d = CreateDefault();
         d.Save();
         return d;
     }
 
+    /// <summary>Loads every extra dock from %APPDATA%\WinDock\docks\*.json.</summary>
+    public static List<DockSettings> LoadExtraDocks()
+    {
+        var list = new List<DockSettings>();
+        try
+        {
+            if (!Directory.Exists(DocksDirectory)) return list;
+            foreach (var f in Directory.GetFiles(DocksDirectory, "*.json").OrderBy(f => File.GetCreationTimeUtc(f)))
+            {
+                var s = LoadFile(f);
+                if (s != null) list.Add(s);
+            }
+        }
+        catch (Exception ex)
+        {
+            Services.Log.Write("Loading extra docks failed: " + ex.Message);
+        }
+        return list;
+    }
+
+    private static DockSettings? LoadFile(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            var s = JsonSerializer.Deserialize<DockSettings>(File.ReadAllText(path), JsonOptions);
+            if (s == null) return null;
+            s.FilePath = path;
+            s.Normalize();
+            return s;
+        }
+        catch (Exception ex)
+        {
+            // Corrupt settings: keep a copy for the user and skip / start fresh.
+            try { File.Copy(path, path + ".corrupt", true); } catch { }
+            Services.Log.Write($"Settings load failed ({path}): {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>A new extra dock: no running apps (those stay on the main dock), no hotkey, a clock to start with.</summary>
+    public static DockSettings CreateExtraDock(DockEdge edge, int monitorIndex)
+    {
+        var s = new DockSettings
+        {
+            Edge = edge,
+            MonitorIndex = monitorIndex,
+            ShowRunningApps = false,
+            ToggleHotkey = string.Empty,
+            FilePath = Path.Combine(DocksDirectory, $"dock-{Guid.NewGuid():N}.json"),
+        };
+        s.Items.Add(DockItem.CreateWidget(WidgetKind.Clock));
+        s.Normalize();
+        return s;
+    }
+
     public void Save()
     {
-        Directory.CreateDirectory(DataDirectory);
-        var tmp = SettingsPath + ".tmp";
+        var path = FilePath ?? SettingsPath;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var tmp = path + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(this, JsonOptions));
-        File.Move(tmp, SettingsPath, true);
+        File.Move(tmp, path, true);
+    }
+
+    public void DeleteFile()
+    {
+        if (IsPrimary || FilePath == null) return;
+        try { File.Delete(FilePath); } catch (Exception ex) { Services.Log.Write("Delete dock failed: " + ex.Message); }
     }
 
     public DockSettings Clone()
     {
         var json = JsonSerializer.Serialize(this, JsonOptions);
-        return JsonSerializer.Deserialize<DockSettings>(json, JsonOptions)!;
+        var c = JsonSerializer.Deserialize<DockSettings>(json, JsonOptions)!;
+        c.FilePath = FilePath;
+        return c;
     }
 
     public void Normalize()

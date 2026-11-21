@@ -34,6 +34,7 @@ On Linux: `apt-get install dotnet-sdk-10.0 nsis`. Use Ubuntu's SDK package. It l
 - `installer/WinDock.nsi`: per-user NSIS installer that writes the same HKCU Run value as `StartupService`.
 
 - `Services/Elevation.cs`: admin mode. Handles relaunching elevated or unelevated, the `WinDock (Administrator)` logon task (XML with an SD that lets the user run it), and `ShellExecuteUnelevated` (IShellDispatch2 via the desktop folder view) so an elevated dock launches apps with normal rights.
+- Multiple docks: `App` holds a list of `DockWindow`s. Each has its own `DockSettings` file (main = `settings.json` with app-wide options; extras = `docks/*.json`, `FilePath` set). GPU/sensor/network monitors are shared and ref-counted in `SharedMonitors`; don't give a dock its own instance.
 - `Services/HardwareSensors.cs`: LibreHardwareMonitorLib 0.9.6 (PawnIO, no WinRing0). Only works elevated; sampled on a background thread. `GpuMonitor` and `NetworkMonitor` also sample off the UI thread.
 
 ## Design rules
