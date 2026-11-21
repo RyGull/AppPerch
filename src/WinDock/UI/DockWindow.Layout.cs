@@ -312,6 +312,7 @@ public sealed partial class DockWindow
 
         // Keep frames coming briefly after the cursor stops so motion never falls back to poll rate.
         if (_hovering && Now - _lastMouseMove < 0.4) moving = true;
+        if (EffectsActive()) moving = true;
 
         return moving || _dragEntry != null;
     }

@@ -78,6 +78,7 @@ public sealed partial class DockWindow
                 }
                 menu.Items.Add(Item(entry.IsSeparator ? "Remove separator" : "Remove from dock", () =>
                 {
+                    if (!entry.IsSeparator) StartPoof(entry.IconRect, entry.Icon);
                     _settings.Items.Remove(entry.Item);
                     SaveAndRebuild();
                 }, enabled: !_settings.LockItems));

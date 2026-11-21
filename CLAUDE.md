@@ -10,6 +10,7 @@ A RocketDock-style dock for Windows: C# / WPF on .NET 10 (`net10.0-windows`). Th
   - Claude cloud sessions cannot push tags or create releases themselves (the proxy and API refuse with 403), so leave that to CI. Don't try to work around it.
   - After pushing, check the run with `gh api "repos/RyGull/Windows-Dock/actions/runs?per_page=3"` and report the release URL, or the failure.
 - Never leave the csproj version, CHANGELOG and git tag out of step.
+- **When the owner says to hold off publishing**, keep pushing to `main` but don't bump `<Version>`; put changes under `## [Unreleased]` in the CHANGELOG. CI then builds without releasing, because the release for the current version already exists. When they say publish, rename `[Unreleased]` to the new version with a date and bump the csproj.
 
 ## Build
 

@@ -3,6 +3,11 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [Unreleased]
+
+### Added
+- **"Poof" remove effect**: when an icon is dragged off the dock (or removed from its right-click menu), it swells and fades while a puff of smoke bursts out where it was released, a clear sign the item was deleted.
+
 ## [0.4.1] - 2026-11-21
 
 ### Added

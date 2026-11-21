@@ -46,6 +46,7 @@ public sealed partial class DockWindow
 
         if (_externalDragActive && _dropIndex >= 0 && _dropTarget == null) DrawDropMarker(dc, theme);
         if (_dragEntry != null) DrawDragged(dc, theme);
+        if (_poofs.Count > 0) DrawEffects(dc);
 
         if (_settings.ShowLabels && hovered >= 0 && _dragEntry == null && _menuOpenCount == 0 && !_preview.IsShowing)
         {

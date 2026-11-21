@@ -282,7 +282,11 @@ public sealed partial class DockWindow
     private void FinishDrag()
     {
         if (_dragEntry == null) return;
-        if (IsRemoveDrag()) _settings.Items.Remove(_dragEntry.Item);
+        if (IsRemoveDrag())
+        {
+            StartPoof(_dragEntry.IconRect, _dragEntry.Icon);
+            _settings.Items.Remove(_dragEntry.Item);
+        }
         _dragEntry = null;
         SaveAndRebuild();
     }
