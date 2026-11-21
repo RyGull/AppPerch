@@ -3,6 +3,11 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [0.2.1] - 2026-11-21
+
+### Added
+- **Fix icon…** on every icon's right-click menu. It opens a picker that searches the program's folder for every icon it can find: icons inside the app's .exe and .dll files, .ico and .png files, Store-app logo images, and the shortcut's own icon. Click one to apply it. You can also browse for any file or go back to the default icon. On an unpinned running app, choosing an icon pins it. Loose image files are copied into WinDock's data folder, so they survive app updates.
+
 ## [0.2.0] - 2026-11-21
 
 ### Added

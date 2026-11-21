@@ -74,7 +74,7 @@ public sealed partial class DockWindow
                 if (!entry.IsSeparator)
                 {
                     menu.Items.Add(Item("Properties…", () => App.Instance.ShowSettings(entry.Item.Id)));
-                    menu.Items.Add(Item("Change icon…", () => ChangeIcon(entry)));
+                    menu.Items.Add(Item("Fix icon…", () => FixIcon(entry)));
                 }
                 menu.Items.Add(Item(entry.IsSeparator ? "Remove separator" : "Remove from dock", () =>
                 {
@@ -117,6 +117,7 @@ public sealed partial class DockWindow
         if (!entry.IsPinned)
         {
             menu.Items.Add(new Separator());
+            menu.Items.Add(Item("Fix icon… (pins the app)", () => FixIcon(entry)));
             menu.Items.Add(Item("Pin to dock", () =>
             {
                 var pinned = item.Target!.StartsWith(@"shell:AppsFolder\", StringComparison.OrdinalIgnoreCase)
@@ -337,13 +338,47 @@ public sealed partial class DockWindow
         SaveAndRebuild();
     }
 
-    private void ChangeIcon(DockEntry entry)
+    /// <summary>Opens the icon picker for an entry. For an unpinned running app, choosing an icon pins it.</summary>
+    private void FixIcon(DockEntry entry)
     {
-        var path = PickIcon();
-        if (path == null) return;
-        entry.Item.IconPath = path == string.Empty ? null : path;
-        entry.Item.IconIndex = 0;
-        entry.LoadIcon();
+        var picker = new IconPickerWindow(entry.Item, entry.Windows.FirstOrDefault()?.ExePath ?? entry.Item.MatchPath);
+        _menuOpenCount++; // keep the dock shown while the picker is open
+        try { picker.ShowDialog(); }
+        finally { _menuOpenCount = Math.Max(0, _menuOpenCount - 1); }
+        if (picker.Result is not { } chosen) return;
+
+        var (path, index) = chosen;
+        // Program folders change on app updates (Store apps get a new versioned folder), so keep a copy of
+        // loose images in WinDock's data folder. Icons inside an .exe/.dll are referenced in place.
+        if (path.Length > 0 && !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
+            && !path.StartsWith(DockSettings.IconsDirectory, StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                Directory.CreateDirectory(DockSettings.IconsDirectory);
+                var dest = Path.Combine(DockSettings.IconsDirectory, Guid.NewGuid().ToString("N")[..8] + "_" + Path.GetFileName(path));
+                File.Copy(path, dest, true);
+                path = dest;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Couldn't copy icon: " + ex.Message);
+            }
+        }
+
+        var item = entry.Item;
+        if (!entry.IsPinned)
+        {
+            item = item.Target!.StartsWith(@"shell:AppsFolder\", StringComparison.OrdinalIgnoreCase)
+                ? new DockItem { Kind = DockItemKind.App, Target = item.Target, Label = item.Label }
+                : CreateAppItem(item.Target!);
+            int idx = _settings.Items.FindLastIndex(i => i.Kind == DockItemKind.App);
+            _settings.Items.Insert(idx + 1, item);
+        }
+        item.IconPath = path.Length == 0 ? null : path;
+        item.IconIndex = index;
+        IconService.ClearCache();
+        foreach (var e in _entries) if (e.Item == item) e.LoadIcon();
         SaveAndRebuild();
     }
 

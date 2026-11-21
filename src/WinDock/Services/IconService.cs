@@ -190,7 +190,7 @@ public static class IconService
         return src;
     }
 
-    private static ImageSource? LoadImageFile(string file)
+    public static ImageSource? LoadImageFile(string file)
     {
         if (!File.Exists(file)) return null;
         var bi = new BitmapImage();
@@ -224,7 +224,7 @@ public static class IconService
         return bi;
     }
 
-    private static ImageSource? LoadIconResource(string file, int index)
+    public static ImageSource? LoadIconResource(string file, int index)
     {
         // SHDefExtractIcon honours the requested size (ExtractIcon is capped at 32px).
         if (NativeMethods.SHDefExtractIcon(file, index, 0, out IntPtr hIcon, IntPtr.Zero, RequestSize) != 0 || hIcon == IntPtr.Zero)

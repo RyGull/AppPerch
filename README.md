@@ -51,6 +51,7 @@ GPU temperature needs admin mode but not PawnIO. Windows doesn't allow dragging 
 | Drop a file/folder between icons | Pin it (folders become stacks) |
 | Drop files onto an app | Open them with that app |
 | Right-click | Item and dock menu |
+| Right-click → Fix icon… | Pick a different icon from the program's folder (exe/dll icons, .ico/.png, Store logos) |
 | Ctrl+Alt+D | Show / hide the dock (configurable) |
 
 ## Build
