@@ -308,6 +308,18 @@ public sealed partial class DockWindow
                     check: _settings.NetworkBits));
                 menu.Items.Add(Item("Network settings", () => AppLauncher.Open("ms-settings:network-status")));
                 break;
+            case WidgetKind.KillSwitch:
+            {
+                var it = entry.Item;
+                bool killed = it.KillSwitchDisabled is { Count: > 0 };
+                menu.Items.Add(Item(killed ? "Restore network" : "Kill network now", () => ToggleKillSwitch(it)));
+                menu.Items.Add(Item("Include Wi-Fi adapters", () => { it.KillSwitchWifi = !it.KillSwitchWifi; SaveAndRebuild(); },
+                    enabled: !killed, check: it.KillSwitchWifi));
+                if (killed)
+                    menu.Items.Add(new MenuItem { Header = "Disabled by WinDock: " + string.Join(", ", it.KillSwitchDisabled!), IsEnabled = false });
+                menu.Items.Add(Item("Network connections", () => AppLauncher.Open("ncpa.cpl")));
+                break;
+            }
             case WidgetKind.Snip:
                 menu.Items.Add(Item("New snip", StartSnip));
                 menu.Items.Add(Item("Snip in 3 seconds", () =>

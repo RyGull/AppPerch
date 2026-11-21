@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using WinDock.Models;
@@ -35,6 +36,10 @@ public sealed class WidgetState
         GpuHistory.Add(v);
         if (GpuHistory.Count > 30) GpuHistory.RemoveAt(0);
     }
+
+    /// <summary>Physical adapters for the kill switch (refreshed in the background); null until first read.</summary>
+    public List<NetAdapter>? Adapters { get; set; }
+    public bool KillSwitchBusy { get; set; }
 
     public ImageSource? SnipIcon { get; set; }
     public bool SnipIconTried { get; set; }
@@ -106,6 +111,7 @@ public static class WidgetRenderer
             case WidgetKind.CpuCombo: DrawCombo(dc, r, theme, s.Cpu, s.CpuTemp, "CPU", 70, 85, s, pixelsPerDip, s.CpuHistory); break;
             case WidgetKind.GpuCombo: DrawCombo(dc, r, theme, s.Gpu, s.GpuTemp, "GPU", 70, 83, s, pixelsPerDip, s.GpuHistory); break;
             case WidgetKind.Snip: DrawSnip(dc, r, theme, s); break;
+            case WidgetKind.KillSwitch: DrawKillSwitch(dc, r, theme, e.Item, s, pixelsPerDip); break;
             case WidgetKind.MemoryCombo: DrawCombo(dc, r, theme, s.MemoryLoad, s.MemoryTemp, "RAM", 55, 70, s, pixelsPerDip, null); break;
         }
     }
@@ -149,6 +155,20 @@ public static class WidgetRenderer
             case WidgetKind.MemoryTemp:
             case WidgetKind.MemoryCombo:
                 return $"Memory\nUsage  {Pct(s.MemoryLoad)} ({Gb(s.MemoryUsed)} of {Gb(s.MemoryTotal)})\nTemperature  {Temp(s.MemoryTemp)}";
+            case WidgetKind.KillSwitch:
+            {
+                bool killed = item.KillSwitchDisabled is { Count: > 0 };
+                var lines = new List<string> { killed ? "Network KILLED – click to restore" : "Network kill switch – click to cut" };
+                if (s.Adapters == null) lines.Add("Reading adapters…");
+                else
+                {
+                    foreach (var a in s.Adapters.Where(a => !a.IsWifi || item.KillSwitchWifi))
+                        lines.Add($"{a.Name}  {(a.Disabled ? "disabled" : a.Connected ? "connected" : "enabled, not connected")}");
+                    if (!item.KillSwitchWifi && s.Adapters.Any(a => a.IsWifi)) lines.Add("Wi-Fi not included (right-click to include)");
+                }
+                if (!Elevation.IsElevated) lines.Add("Each toggle asks for administrator permission");
+                return string.Join("\n", lines);
+            }
             case WidgetKind.Network:
                 return $"Network\nDownload  {NetworkMonitor.Format(s.NetDown, s.NetworkBits)}\nUpload  {NetworkMonitor.Format(s.NetUp, s.NetworkBits)}";
             case WidgetKind.Clock:
@@ -550,6 +570,38 @@ public static class WidgetRenderer
         double ringR = r.Width * 0.1;
         dc.DrawEllipse(null, ring, new Point(cx - r.Width * 0.2, r.Top + r.Height * 0.74), ringR, ringR);
         dc.DrawEllipse(null, ring, new Point(cx + r.Width * 0.2, r.Top + r.Height * 0.74), ringR, ringR);
+    }
+
+    /// <summary>Kill switch: green globe while the network is live; red tile with a slash when killed.</summary>
+    private static void DrawKillSwitch(DrawingContext dc, Rect r, DockTheme theme, DockItem item, WidgetState s, double ppd)
+    {
+        bool killed = item.KillSwitchDisabled is { Count: > 0 };
+        var green = Color.FromRgb(0x2F, 0xB3, 0x5E);
+        double rad = r.Width * 0.22;
+        if (killed)
+        {
+            dc.DrawRoundedRectangle(new LinearGradientBrush(Color.FromRgb(0xE5, 0x4B, 0x3C), Color.FromRgb(0xA8, 0x23, 0x18), 90),
+                new Pen(new SolidColorBrush(Color.FromArgb(0x60, 255, 255, 255)), Math.Max(0.6, r.Width / 80)), r, rad, rad);
+        }
+        else Tile(dc, r, theme);
+
+        var c = new Point(r.Left + r.Width / 2, r.Top + r.Height * 0.43);
+        double gr = r.Width * 0.24;
+        var stroke = killed ? Colors.White : green;
+        var pen = new Pen(new SolidColorBrush(stroke), r.Width * 0.05);
+        // Globe: circle, equator, meridian ellipse.
+        dc.DrawEllipse(null, pen, c, gr, gr);
+        dc.DrawEllipse(null, pen, c, gr * 0.45, gr);
+        dc.DrawLine(pen, new Point(c.X - gr, c.Y), new Point(c.X + gr, c.Y));
+        if (killed)
+        {
+            var slash = new Pen(Brushes.White, r.Width * 0.075) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            dc.DrawLine(slash, new Point(c.X - gr * 1.15, c.Y + gr * 1.15), new Point(c.X + gr * 1.15, c.Y - gr * 1.15));
+        }
+
+        string label = s.KillSwitchBusy ? "…" : killed ? "KILLED" : "LIVE";
+        var ft = Text(label, r.Height * 0.13, killed ? Colors.White : green, FontWeights.Bold, ppd);
+        Centered(dc, ft, c.X, r.Bottom - r.Height * 0.16);
     }
 
     private static void DrawShowDesktop(DrawingContext dc, Rect r, DockTheme theme)

@@ -3,6 +3,15 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [0.6.0] - 2026-11-21
+
+### Added
+- **Network kill switch widget** (Dock → Add widget → Network kill switch). Click to cut the network: it disables the physical Ethernet adapters and turns into a red **KILLED** tile. Click again to restore.
+  - Restore re-enables exactly the adapters the switch disabled, never ones you'd turned off yourself. The list is saved in settings, so it survives a restart.
+  - Wi-Fi is opt-in from the widget's right-click menu (**Include Wi-Fi adapters**). Virtual adapters (Hyper-V, VPN, VMware…) are never touched.
+  - Hover for each adapter's state. The right-click menu shows what was disabled and links to Network Connections.
+  - Disabling adapters needs administrator rights: instant with "Run WinDock as administrator", otherwise one UAC prompt per toggle.
+
 ## [0.5.4] - 2026-11-21
 
 ### Fixed

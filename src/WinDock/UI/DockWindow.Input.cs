@@ -207,6 +207,7 @@ public sealed partial class DockWindow
             case WidgetKind.MemoryTemp: ShowContextMenu(entry); break;
             case WidgetKind.Network: AppLauncher.Open("ms-settings:network-status"); break;
             case WidgetKind.Snip: StartSnip(); break;
+            case WidgetKind.KillSwitch: ToggleKillSwitch(entry.Item); break;
             case WidgetKind.Cpu:
             case WidgetKind.Gpu:
             case WidgetKind.CpuCombo:
@@ -247,6 +248,68 @@ public sealed partial class DockWindow
     {
         const byte VK_SHIFT = 0x10, VK_S = 0x53;
         SendWinCombo(VK_SHIFT, VK_S);
+    }
+
+    // ---------------------------------------------------------------- network kill switch
+
+    private bool _adapterRefreshRunning;
+
+    private void RefreshAdapters()
+    {
+        if (_adapterRefreshRunning) return;
+        _adapterRefreshRunning = true;
+        System.Threading.Tasks.Task.Run(NetworkKillSwitch.ListPhysical).ContinueWith(t =>
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                _adapterRefreshRunning = false;
+                if (t.IsCompletedSuccessfully) _widgetState.Adapters = t.Result;
+                _surface.InvalidateVisual();
+            });
+        });
+    }
+
+    /// <summary>
+    /// Cut: disable the enabled physical Ethernet (and optionally Wi-Fi) adapters and remember them.
+    /// Restore: re-enable exactly the remembered adapters, never ones the user had disabled themselves.
+    /// </summary>
+    private async void ToggleKillSwitch(DockItem item)
+    {
+        if (_widgetState.KillSwitchBusy) return;
+        _widgetState.KillSwitchBusy = true;
+        _surface.InvalidateVisual();
+        try
+        {
+            if (item.KillSwitchDisabled is { Count: > 0 } killed)
+            {
+                if (await NetworkKillSwitch.SetEnabledAsync(killed, enable: true))
+                {
+                    item.KillSwitchDisabled = null;
+                    SaveAndRebuild();
+                }
+            }
+            else
+            {
+                var adapters = await System.Threading.Tasks.Task.Run(NetworkKillSwitch.ListPhysical);
+                var targets = adapters.Where(a => !a.Disabled && (!a.IsWifi || item.KillSwitchWifi)).Select(a => a.Name).ToList();
+                if (targets.Count == 0)
+                {
+                    MessageBox.Show("No enabled Ethernet" + (item.KillSwitchWifi ? " or Wi-Fi" : "") + " adapters were found to disable.", "WinDock");
+                    return;
+                }
+                if (await NetworkKillSwitch.SetEnabledAsync(targets, enable: false))
+                {
+                    item.KillSwitchDisabled = targets;
+                    SaveAndRebuild();
+                }
+            }
+        }
+        finally
+        {
+            _widgetState.KillSwitchBusy = false;
+            _widgetState.Adapters = null; // re-read now
+            RefreshAdapters();
+        }
     }
 
     public static void OpenSnippingTool()

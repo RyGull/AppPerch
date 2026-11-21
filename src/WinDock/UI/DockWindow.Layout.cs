@@ -398,7 +398,7 @@ public sealed partial class DockWindow
     private void UpdateWidgets()
     {
         _widgetTick++;
-        bool needCpu = false, needMem = false, needBin = false, needBattery = false, needGpu = false, needTemps = false, needNet = false;
+        bool needCpu = false, needMem = false, needBin = false, needBattery = false, needGpu = false, needTemps = false, needNet = false, needKill = false;
         foreach (var e in _entries)
         {
             if (e.Item.Kind != DockItemKind.Widget) continue;
@@ -416,6 +416,7 @@ public sealed partial class DockWindow
                 case WidgetKind.GpuTemp:
                 case WidgetKind.MemoryTemp: needTemps = true; break;
                 case WidgetKind.Network: needNet = true; break;
+                case WidgetKind.KillSwitch: needKill = true; break;
             }
         }
 
@@ -445,6 +446,7 @@ public sealed partial class DockWindow
             if (changed) _widgetState.RecycleIcon = null;
         }
         if (needBattery && _widgetTick % 10 == 1) _widgetState.Battery = SystemMetrics.Battery();
+        if (needKill && (_widgetState.Adapters == null || _widgetTick % 4 == 0)) RefreshAdapters();
 
         _widgetState.Fahrenheit = _settings.TemperatureFahrenheit;
         _widgetState.NetworkBits = _settings.NetworkBits;

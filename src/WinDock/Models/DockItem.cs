@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json.Serialization;
 
@@ -6,7 +7,7 @@ namespace WinDock.Models;
 
 public enum DockItemKind { App, Stack, Separator, Widget }
 
-public enum WidgetKind { Clock, Cpu, Memory, RecycleBin, Power, ShowDesktop, Battery, Gpu, CpuTemp, GpuTemp, MemoryTemp, Network, CpuCombo, GpuCombo, MemoryCombo, Snip }
+public enum WidgetKind { Clock, Cpu, Memory, RecycleBin, Power, ShowDesktop, Battery, Gpu, CpuTemp, GpuTemp, MemoryTemp, Network, CpuCombo, GpuCombo, MemoryCombo, Snip, KillSwitch }
 
 public enum ClockClick { CalendarFlyout, OutlookCalendar, ClockApp }
 
@@ -47,6 +48,12 @@ public sealed class DockItem
     /// <summary>Clock: show AM/PM (null = follow the Windows time format).</summary>
     public bool? ShowAmPm { get; set; }
 
+    /// <summary>Kill switch: adapters this widget disabled (restored on the next toggle). Null/empty = network live.</summary>
+    public List<string>? KillSwitchDisabled { get; set; }
+
+    /// <summary>Kill switch: also disable Wi-Fi adapters, not just Ethernet.</summary>
+    public bool KillSwitchWifi { get; set; }
+
     /// <summary>Clock: what a click opens.</summary>
     public ClockClick ClockClick { get; set; } = ClockClick.CalendarFlyout;
 
@@ -78,6 +85,7 @@ public sealed class DockItem
                     WidgetKind.GpuCombo => "GPU (usage + temperature)",
                     WidgetKind.MemoryCombo => "Memory (usage + temperature)",
                     WidgetKind.Snip => "Snipping Tool",
+                    WidgetKind.KillSwitch => "Network kill switch",
                     _ => Widget.ToString(),
                 },
                 DockItemKind.Separator => string.Empty,
