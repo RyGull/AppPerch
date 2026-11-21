@@ -46,6 +46,8 @@ public sealed class DockSettings
     public bool LockItems { get; set; }
     /// <summary>When the layer isn't "always on top", hovering the dock brings it above other windows until the cursor leaves.</summary>
     public bool RaiseOnHover { get; set; } = true;
+    /// <summary>How long the cursor must rest on the dock before it's brought to the front.</summary>
+    public int RaiseDelayMs { get; set; } = 500;
     /// <summary>Run the dock elevated (needed for CPU/memory temperature sensors). Apps are still launched with normal rights.</summary>
     public bool RunAsAdmin { get; set; }
 
@@ -226,6 +228,7 @@ public sealed class DockSettings
         EdgeMargin = Math.Clamp(EdgeMargin, 0, 200);
         HideDelayMs = Math.Clamp(HideDelayMs, 0, 10000);
         ShowDelayMs = Math.Clamp(ShowDelayMs, 0, 5000);
+        RaiseDelayMs = Math.Clamp(RaiseDelayMs, 0, 5000);
         Items ??= new();
         foreach (var i in Items) if (string.IsNullOrEmpty(i.Id)) i.Id = Guid.NewGuid().ToString("N");
     }

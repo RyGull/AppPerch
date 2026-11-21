@@ -254,6 +254,8 @@ public sealed class SettingsWindow : Window
             }),
             Check("Bring the dock to the front while hovering it", () => _s.RaiseOnHover, v => _s.RaiseOnHover = v,
                 "With \"Normal\" or \"On the desktop\" layers: hovering lifts the dock above other windows until the cursor leaves."),
+            SliderRow("Bring-to-front delay (ms)", 0, 3000, 50, () => _s.RaiseDelayMs, v => _s.RaiseDelayMs = (int)v),
+            Note("How long the cursor has to rest on the dock before it comes to the front. Moving off the dock resets it."),
             Header("Docks"),
             Note(_s.IsPrimary
                 ? "This is the main dock. It also holds the app-wide options (start at sign-in, administrator mode)."

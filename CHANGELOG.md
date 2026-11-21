@@ -3,6 +3,11 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [0.4.1] - 2026-11-21
+
+### Added
+- **Bring-to-front delay** (Settings → General, 0–3000 ms, default 500 ms): how long the cursor has to rest on a dock that sits behind windows before it comes to the front. Moving off the dock resets the timer. Previously this used the auto-hide show delay (150 ms), so a cursor just passing over raised the dock.
+
 ## [0.4.0] - 2026-11-21
 
 ### Added

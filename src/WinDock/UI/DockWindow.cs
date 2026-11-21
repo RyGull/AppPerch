@@ -439,7 +439,7 @@ public sealed partial class DockWindow : Window
         {
             if (_raised) return;
             if (_raiseCandidateSince < 0) _raiseCandidateSince = Now;
-            if ((Now - _raiseCandidateSince) * 1000 >= Math.Max(80, _settings.ShowDelayMs)) Raise();
+            if ((Now - _raiseCandidateSince) * 1000 >= _settings.RaiseDelayMs) Raise();
         }
         else
         {
