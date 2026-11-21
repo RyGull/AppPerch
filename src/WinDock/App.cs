@@ -64,6 +64,20 @@ public sealed class App : Application
 
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        SystemEvents.SessionSwitch += OnSessionSwitch;
+    }
+
+    // Transparent (layered) WPF windows can come back blank after sleep or a lock/RDP session switch.
+    private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(() => _docks.ForEach(d => d.Refresh()));
+    }
+
+    private void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect)
+            Dispatcher.BeginInvoke(() => _docks.ForEach(d => d.Refresh()));
     }
 
     private DockWindow OpenDock(DockSettings s)
@@ -78,6 +92,8 @@ public sealed class App : Application
     {
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        SystemEvents.SessionSwitch -= OnSessionSwitch;
         foreach (var d in _docks)
         {
             d.Cleanup();

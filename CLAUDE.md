@@ -29,7 +29,7 @@ On Linux: `apt-get install dotnet-sdk-10.0 nsis`. Use Ubuntu's SDK package. It l
 - `Native/NativeMethods.cs`: all P/Invoke (user32, dwmapi, shell32, COM IShellLink / IShellItemImageFactory).
 - `Services/`: icon loading (256px, alpha-correct), window tracking (Alt+Tab rules, UWP via ApplicationFrameHost child), launching, startup (HKCU Run), system theme, metrics, recycle bin, power.
 - `UI/DockWindow*.cs` (partial): `.cs` = window, positioning, auto-hide, AppBar, hotkey. `.Layout.cs` = entries, animation loop, zoom math. `.Render.cs` = all drawing. `.Input.cs` = clicks, drag, drop, previews. `.Menus.cs` = context menus, stacks.
-- `UI/BackdropWindow.cs`: separate non-layered window behind the shelf for acrylic/mica/blur (DWM effects can't be limited to part of a layered window).
+- `UI/BackdropWindow.cs`: separate non-layered window behind the shelf for acrylic/mica/blur (DWM effects can't be limited to part of a layered window). It **owns** the dock window (`GWLP_HWNDPARENT`), so the icons always stay above the blur. Keep that relationship, and detach before closing the backdrop.
 - `UI/StackPopup.cs`, `UI/WindowPreviewPopup.cs` (DWM thumbnails need a non-layered window), `UI/SettingsWindow.cs`.
 - `Widgets/WidgetRenderer.cs`: clock, CPU, RAM, recycle bin, power, show desktop, battery.
 - `installer/WinDock.nsi`: per-user NSIS installer that writes the same HKCU Run value as `StartupService`.

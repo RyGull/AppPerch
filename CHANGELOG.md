@@ -3,6 +3,12 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [0.5.2] - 2026-11-21
+
+### Fixed
+- **The dock sometimes turned into an empty blurred bar.** The icons were still there but had ended up behind the blur (Acrylic/Mica/Blur) layer, which then blurred them. The dock is two windows, a blur window under a transparent icon window, and their order was only re-asserted when the dock moved, while WPF re-applies "topmost" to the blur window on its own. The blur window now *owns* the icon window, so Windows always keeps the icons on top and moves the two together.
+- Both layers are re-placed and repainted after sleep/resume and after unlocking or reconnecting (RDP), where transparent WPF windows can come back blank.
+
 ## [0.5.1] - 2026-11-21
 
 ### Added

@@ -116,6 +116,10 @@ public sealed partial class DockWindow : Window
         NativeMethods.DwmSetWindowAttribute(_hwnd, NativeMethods.DWMWA_EXCLUDED_FROM_PEEK, ref one, sizeof(int));
 
         _backdrop.Show();
+        // The blur window owns the icon window. Windows always keeps an owned window above its owner and
+        // moves them together, so the blur can never end up in front of the icons. Re-stacking each frame
+        // wasn't enough: WPF re-asserts Topmost on the backdrop by itself, and that hid the icons behind the blur.
+        NativeMethods.SetWindowLongPtr(_hwnd, -8 /* GWLP_HWNDPARENT */, _backdrop.Handle);
         _preview.EnsureCreated();
         EnableElevatedFileDrop();
 
@@ -141,7 +145,17 @@ public sealed partial class DockWindow : Window
         UnregisterAppBar();
         UnregisterHotkey();
         _preview.Close();
+        // Detach before closing the owner: destroying an owner destroys the windows it owns.
+        if (_hwnd != IntPtr.Zero) NativeMethods.SetWindowLongPtr(_hwnd, -8, IntPtr.Zero);
         _backdrop.Close();
+    }
+
+    /// <summary>After sleep / resume or a session switch, re-place both layers and repaint.</summary>
+    public void Refresh()
+    {
+        ApplySettings();
+        _surface.InvalidateVisual();
+        PlaceBackdrop();
     }
 
     // ---------------------------------------------------------------- settings
