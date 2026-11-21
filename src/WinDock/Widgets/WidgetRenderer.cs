@@ -22,6 +22,20 @@ public sealed class WidgetState
     public ImageSource? RecycleIcon { get; set; }
     public (double level, bool charging)? Battery { get; set; }
 
+    /// <summary>GPU busiest-engine utilisation 0..1; NaN = not available.</summary>
+    public double Gpu { get; private set; } = double.NaN;
+    public List<double> GpuHistory { get; } = new();
+    public long GpuDedicatedBytes { get; private set; }
+
+    public void PushGpu(double v, long dedicatedBytes)
+    {
+        Gpu = v;
+        GpuDedicatedBytes = dedicatedBytes;
+        if (double.IsNaN(v)) return;
+        GpuHistory.Add(v);
+        if (GpuHistory.Count > 30) GpuHistory.RemoveAt(0);
+    }
+
     public void PushCpu(double v)
     {
         Cpu = v;
@@ -46,6 +60,7 @@ public static class WidgetRenderer
         {
             case WidgetKind.Clock: DrawClock(dc, e, r, theme, s, pixelsPerDip); break;
             case WidgetKind.Cpu: DrawGauge(dc, r, theme, s.Cpu, "CPU", pixelsPerDip, s.CpuHistory); break;
+            case WidgetKind.Gpu: DrawGauge(dc, r, theme, s.Gpu, "GPU", pixelsPerDip, s.GpuHistory); break;
             case WidgetKind.Memory: DrawGauge(dc, r, theme, s.MemoryLoad, "RAM", pixelsPerDip, null); break;
             case WidgetKind.RecycleBin: DrawRecycleBin(dc, r, theme, s, pixelsPerDip); break;
             case WidgetKind.Power: DrawPower(dc, r, theme); break;
@@ -58,6 +73,9 @@ public static class WidgetRenderer
     {
         WidgetKind.Clock => s.Now.ToString("dddd, d MMMM yyyy", CultureInfo.CurrentCulture),
         WidgetKind.Cpu => $"CPU {s.Cpu:P0}",
+        WidgetKind.Gpu => double.IsNaN(s.Gpu)
+            ? "GPU usage not available on this system"
+            : $"GPU {s.Gpu:P0} (busiest engine)" + (s.GpuDedicatedBytes > 0 ? $" – {s.GpuDedicatedBytes / 1073741824.0:0.0} GB VRAM in use" : ""),
         WidgetKind.Memory => $"Memory {s.MemoryLoad:P0} – {Gb(s.MemoryUsed)} of {Gb(s.MemoryTotal)}",
         WidgetKind.RecycleBin => s.RecycleItems > 0 ? $"Recycle Bin – {s.RecycleItems} item(s), {Mb(s.RecycleBytes)}" : "Recycle Bin – empty",
         WidgetKind.Battery => s.Battery is { } b ? $"Battery {b.level:P0}{(b.charging ? " (charging)" : "")}" : "No battery",
@@ -117,6 +135,8 @@ public static class WidgetRenderer
     {
         Tile(dc, r, theme);
         var fg = Fg(theme);
+        bool na = double.IsNaN(value);
+        if (na) value = 0;
         var acc = value > 0.9 ? Color.FromRgb(0xE8, 0x4B, 0x3C) : value > 0.7 ? Color.FromRgb(0xF2, 0xA6, 0x1D) : theme.WidgetAcc;
 
         // Sparkline behind the ring.
@@ -141,7 +161,7 @@ public static class WidgetRenderer
         dc.DrawEllipse(null, new Pen(new SolidColorBrush(Color.FromArgb(0x40, fg.R, fg.G, fg.B)), thick), center, radius, radius);
         DrawArc(dc, center, radius, Math.Clamp(value, 0, 1), new Pen(new SolidColorBrush(acc), thick) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
 
-        Centered(dc, Text($"{value * 100:0}", r.Height * 0.22, fg, FontWeights.SemiBold, ppd), center.X, center.Y - r.Height * 0.02);
+        Centered(dc, Text(na ? "–" : $"{value * 100:0}", r.Height * 0.22, fg, FontWeights.SemiBold, ppd), center.X, center.Y - r.Height * 0.02);
         Centered(dc, Text(label, r.Height * 0.12, fg, FontWeights.Normal, ppd), center.X, center.Y + r.Height * 0.16);
     }
 

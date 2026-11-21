@@ -357,18 +357,20 @@ public sealed partial class DockWindow
     // ---------------------------------------------------------------- widgets & stacks
 
     private readonly WidgetState _widgetState = new();
+    private readonly GpuMonitor _gpu = new();
     private int _widgetTick;
 
     private void UpdateWidgets()
     {
         _widgetTick++;
-        bool needCpu = false, needMem = false, needBin = false, needBattery = false;
+        bool needCpu = false, needMem = false, needBin = false, needBattery = false, needGpu = false;
         foreach (var e in _entries)
         {
             if (e.Item.Kind != DockItemKind.Widget) continue;
             switch (e.Item.Widget)
             {
                 case WidgetKind.Cpu: needCpu = true; break;
+                case WidgetKind.Gpu: needGpu = true; break;
                 case WidgetKind.Memory: needMem = true; break;
                 case WidgetKind.RecycleBin: needBin = true; break;
                 case WidgetKind.Battery: needBattery = true; break;
@@ -377,6 +379,12 @@ public sealed partial class DockWindow
 
         _widgetState.Now = DateTime.Now;
         if (needCpu) _widgetState.PushCpu(SystemMetrics.CpuUsage());
+        if (needGpu)
+        {
+            _gpu.Start();
+            _widgetState.PushGpu(_gpu.IsSupported ? _gpu.Utilization : double.NaN, _gpu.DedicatedBytes);
+        }
+        else _gpu.Stop();
         if (needMem)
         {
             var (load, used, totalBytes) = SystemMetrics.Memory();

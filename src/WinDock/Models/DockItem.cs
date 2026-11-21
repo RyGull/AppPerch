@@ -6,7 +6,7 @@ namespace WinDock.Models;
 
 public enum DockItemKind { App, Stack, Separator, Widget }
 
-public enum WidgetKind { Clock, Cpu, Memory, RecycleBin, Power, ShowDesktop, Battery }
+public enum WidgetKind { Clock, Cpu, Memory, RecycleBin, Power, ShowDesktop, Battery, Gpu }
 
 public enum StackView { Grid, Fan, List }
 
@@ -61,6 +61,7 @@ public sealed class DockItem
                     WidgetKind.RecycleBin => "Recycle Bin",
                     WidgetKind.ShowDesktop => "Show Desktop",
                     WidgetKind.Cpu => "CPU",
+                    WidgetKind.Gpu => "GPU",
                     _ => Widget.ToString(),
                 },
                 DockItemKind.Separator => string.Empty,

@@ -3,6 +3,11 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [0.1.3] - 2026-11-21
+
+### Added
+- **GPU widget**: a live gauge with a usage history sparkline. Like Task Manager, it shows the busiest GPU engine rather than a sum across engines. The tooltip and right-click menu also show dedicated VRAM in use; clicking opens Task Manager. Works with NVIDIA, AMD and Intel (Windows 10 1709+ and a WDDM 2.x driver), and shows a dash when the counters aren't available. Sampling runs on a background thread so it can't stall the dock's animation.
+
 ## [0.1.2] - 2026-11-21
 
 ### Fixed

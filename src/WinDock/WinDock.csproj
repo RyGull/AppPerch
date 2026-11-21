@@ -11,7 +11,7 @@
     <RootNamespace>WinDock</RootNamespace>
     <AssemblyName>WinDock</AssemblyName>
     <Product>WinDock</Product>
-    <Version>0.1.2</Version>
+    <Version>0.1.3</Version>
     <ApplicationIcon>Assets\WinDock.ico</ApplicationIcon>
     <Company>WinDock</Company>
     <Description>A modern, customisable application dock for Windows.</Description>

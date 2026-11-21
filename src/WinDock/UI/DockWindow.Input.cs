@@ -201,6 +201,7 @@ public sealed partial class DockWindow
         {
             case WidgetKind.Clock: AppLauncher.Open("ms-clock:"); break;
             case WidgetKind.Cpu:
+            case WidgetKind.Gpu:
             case WidgetKind.Memory: AppLauncher.Open("taskmgr.exe"); break;
             case WidgetKind.RecycleBin: RecycleBin.Open(); break;
             case WidgetKind.Power: ShowContextMenu(entry); break;

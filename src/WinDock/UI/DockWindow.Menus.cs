@@ -214,6 +214,7 @@ public sealed partial class DockWindow
                 menu.Items.Add(Item("Date & time settings", () => AppLauncher.Open("ms-settings:dateandtime")));
                 break;
             case WidgetKind.Cpu:
+            case WidgetKind.Gpu:
             case WidgetKind.Memory:
                 menu.Items.Add(Item("Task Manager", () => AppLauncher.Open("taskmgr.exe")));
                 break;
