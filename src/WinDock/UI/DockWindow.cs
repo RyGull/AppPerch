@@ -395,8 +395,8 @@ public sealed partial class DockWindow : Window
             return !inZone && (Now - _lastInZoneTime) * 1000 >= _settings.HideDelayMs;
         }
 
-        // Hidden: reveal when the cursor rests on the screen edge within the dock's span.
-        bool atEdge = onMonitor && v <= 2.5 && u >= _restSpanStart - 30 && u <= _restSpanEnd + 30;
+        // Hidden: reveal when the cursor rests on the dock's edge within its span.
+        bool atEdge = onMonitor && IsOnDockEdge(u, v, 2.5, 30);
         if (!atEdge)
         {
             _edgeTouchStart = -1;
@@ -410,6 +410,15 @@ public sealed partial class DockWindow : Window
         }
         return true;
     }
+
+    /// <summary>
+    /// The cursor is on the dock's edge strip: up to <paramref name="depth"/> DIPs out from the edge, within its span.
+    /// v below -1 means the cursor is past the edge the dock sits on, i.e. on a taskbar (or another AppBar) between
+    /// the work area and the screen edge. That never counts: the hover zone stops at v = -1, so a dock revealed from
+    /// there would hide again at once and bounce for as long as the cursor stayed on the taskbar.
+    /// </summary>
+    private bool IsOnDockEdge(double u, double v, double depth, double slack) =>
+        v >= -1 && v <= depth && u >= _restSpanStart - slack && u <= _restSpanEnd + slack;
 
     private bool IsOwnWindow(IntPtr hwnd) =>
         hwnd == _hwnd || hwnd == _backdrop.Handle || (_openStack != null && hwnd == _openStack.Handle) || hwnd == _preview.Handle;
@@ -466,7 +475,7 @@ public sealed partial class DockWindow : Window
         // reveal; once raised, ordinary hovering keeps it in front.
         bool trigger = _settings.RaiseTrigger == RaiseTrigger.Hover
             ? inZone
-            : onMonitor && v <= EdgeGap + 3 && u >= _restSpanStart - 8 && u <= _restSpanEnd + 8;
+            : onMonitor && IsOnDockEdge(u, v, EdgeGap + 3, 8);
         if (trigger || (_raised && (inZone || KeepOpen)))
         {
             if (_raised) return;

@@ -3,6 +3,11 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [0.6.1] - 2026-12-04
+
+### Fixed
+- **The dock bounced up and down while the mouse was on the Windows taskbar.** With auto-hide on and the taskbar on the same edge as the dock, hovering a taskbar app under the dock counted as touching the dock's edge, so the dock slid up. The taskbar isn't part of the dock, so it slid away again, then came back, for as long as the mouse stayed there. The taskbar no longer brings the dock up: rest the mouse on the strip just above the taskbar instead. The same applies to *Bring to front* for docks behind windows.
+
 ## [0.6.0] - 2026-11-21
 
 ### Added
