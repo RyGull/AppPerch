@@ -4,6 +4,22 @@ A modern, customisable application dock for Windows 10 and 11, inspired by Rocke
 
 ![icon](src/WinDock/Assets/WinDock.png)
 
+![WinDock on the bottom edge: pinned and running apps magnify under the cursor, with a Downloads stack and clock, CPU, RAM and network widgets](docs/images/dock.png)
+
+<details open>
+<summary><b>Built-in themes</b></summary>
+
+![The six built-in themes: Fluent Dark, Fluent Light, Glass, Classic Shelf, Minimal and Solid Dark](docs/images/themes.png)
+</details>
+
+<details open>
+<summary><b>Widgets</b></summary>
+
+![Widgets: clock, CPU and GPU usage with temperature, RAM, CPU temperature, network speed and the network kill switch (live and killed)](docs/images/widgets.png)
+</details>
+
+<sub>Images are mockups drawn from WinDock's rendering code (`docs/mockups`). App icons are generic placeholders; WinDock shows your real app icons.</sub>
+
 ## Features
 
 - **Magnifying dock** on any screen edge and monitor, with smooth or parabolic zoom, adjustable size, spacing, zoom amount and speed.

@@ -32,6 +32,7 @@ On Linux: `apt-get install dotnet-sdk-10.0 nsis`. Use Ubuntu's SDK package. It l
 - `UI/BackdropWindow.cs`: separate non-layered window behind the shelf for acrylic/mica/blur (DWM effects can't be limited to part of a layered window). It **owns** the dock window (`GWLP_HWNDPARENT`), so the icons always stay above the blur. Keep that relationship, and detach before closing the backdrop.
 - `UI/StackPopup.cs`, `UI/WindowPreviewPopup.cs` (DWM thumbnails need a non-layered window), `UI/SettingsWindow.cs`.
 - `Widgets/WidgetRenderer.cs`: clock, CPU, RAM, recycle bin, power, show desktop, battery.
+- `docs/mockups/`: HTML mockup of the dock (follows the render code and built-in themes) and `render.js`, which writes the README images to `docs/images/` with Playwright. Re-render after visible changes to themes or widgets.
 - `installer/WinDock.nsi`: per-user NSIS installer that writes the same HKCU Run value as `StartupService`.
 
 - `Services/Elevation.cs`: admin mode. Handles relaunching elevated or unelevated, the `WinDock (Administrator)` logon task (XML with an SD that lets the user run it), and `ShellExecuteUnelevated` (IShellDispatch2 via the desktop folder view) so an elevated dock launches apps with normal rights.

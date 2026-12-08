@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<!--
+  README mockups for WinDock. Not a screenshot of the running app: an HTML re-creation that follows the
+  app's render code (DockWindow.Render.cs, WidgetRenderer.cs, built-in themes in DockTheme.cs) so the
+  images are close to what WinDock draws. App icons are generic placeholders.
+  Regenerate with: node docs/mockups/render.js
+  Views: mockup.html?view=hero | themes | widgets
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WinDock mockup</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #000; }
+  body { font-family: "Segoe UI Variable Text", "Segoe UI", Inter, sans-serif; }
+  .stage { position: relative; overflow: hidden; }
+  .wall-dark {
+    background:
+      radial-gradient(60% 80% at 18% 30%, rgba(98, 70, 234, .85), transparent 70%),
+      radial-gradient(55% 75% at 82% 25%, rgba(0, 150, 220, .75), transparent 70%),
+      radial-gradient(70% 60% at 55% 95%, rgba(230, 60, 150, .55), transparent 70%),
+      linear-gradient(160deg, #0c1230, #1a0f3a 55%, #0a1a33);
+  }
+  .wall-light {
+    background:
+      radial-gradient(60% 80% at 20% 25%, rgba(120, 170, 255, .75), transparent 70%),
+      radial-gradient(55% 75% at 85% 30%, rgba(255, 190, 220, .8), transparent 70%),
+      radial-gradient(70% 60% at 55% 100%, rgba(160, 230, 220, .8), transparent 70%),
+      linear-gradient(160deg, #eef3ff, #f7efff 55%, #eafaf6);
+  }
+  .wall-dusk {
+    background:
+      radial-gradient(70% 90% at 25% 15%, rgba(255, 150, 80, .75), transparent 70%),
+      radial-gradient(60% 80% at 80% 30%, rgba(200, 70, 120, .7), transparent 70%),
+      linear-gradient(180deg, #3a1d4a, #14122b 70%, #0b0b18);
+  }
+  .wall-teal {
+    background:
+      radial-gradient(60% 80% at 75% 20%, rgba(40, 200, 170, .65), transparent 70%),
+      radial-gradient(60% 80% at 20% 60%, rgba(30, 90, 200, .6), transparent 70%),
+      linear-gradient(170deg, #06222a, #0a1530);
+  }
+  .shelf { position: absolute; box-sizing: border-box; overflow: hidden; }
+  .abs { position: absolute; }
+  .icon { position: absolute; filter: drop-shadow(0 1.7px 0 rgba(0,0,0,.28)); }
+  .label {
+    position: absolute; box-sizing: border-box; padding: 4px 9px; border-radius: 6px;
+    font-size: 12px; line-height: 16px; white-space: pre; transform: translateX(-50%);
+  }
+  .label b { font-weight: 600; }
+  .caption {
+    position: absolute; left: 18px; top: 14px; font: 600 15px Inter, sans-serif; letter-spacing: .2px;
+  }
+  .caption small { display: block; font-weight: 400; font-size: 12px; opacity: .75; margin-top: 2px; }
+  .window {
+    position: absolute; border-radius: 8px; overflow: hidden;
+    box-shadow: 0 18px 50px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08);
+    background: rgba(32, 32, 36, .96);
+  }
+  .window .bar { height: 32px; background: rgba(255,255,255,.04); display: flex; align-items: center; padding: 0 12px;
+    font: 12px Inter, sans-serif; color: rgba(255,255,255,.8); gap: 8px; }
+  .window .bar i { margin-left: auto; letter-spacing: 14px; font-style: normal; opacity: .7; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const ACCENT = '#0078D4';
+
+// ---------- colour helpers (#AARRGGBB like the app) ----------
+function css(c) {
+  if (c === 'accent') return ACCENT;
+  if (c.length === 9) {
+    const a = parseInt(c.slice(1, 3), 16) / 255;
+    const r = parseInt(c.slice(3, 5), 16), g = parseInt(c.slice(5, 7), 16), b = parseInt(c.slice(7, 9), 16);
+    return `rgba(${r},${g},${b},${a.toFixed(3)})`;
+  }
+  return c;
+}
+function rgba(hex, a) {
+  const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+// ---------- built-in themes (DockTheme.cs) ----------
+const base = {
+  IsDark: true, Backdrop: 'Acrylic', BackgroundColor: '#99202020', BackgroundColor2: '#CC101010', BorderColor: '#33FFFFFF',
+  BorderThickness: 1, CornerRadius: 16, Padding: 8, TopHighlight: true, Indicator: 'Dot', IndicatorColor: '#E6FFFFFF',
+  ActiveIndicatorColor: 'accent', LabelBackground: '#E6202020', LabelForeground: '#FFFFFFFF', SeparatorColor: '#40FFFFFF',
+  Reflection: false, ReflectionOpacity: 0.25, IconShadow: true,
+};
+const THEMES = {
+  'Fluent Dark': { ...base, Backdrop: 'Acrylic', BackgroundColor: '#80202020', BorderColor: '#30FFFFFF', CornerRadius: 18 },
+  'Fluent Light': { ...base, IsDark: false, Backdrop: 'Acrylic', BackgroundColor: '#B0F3F3F3', BorderColor: '#40000000', CornerRadius: 18,
+    IndicatorColor: '#CC1F1F1F', LabelBackground: '#F2F9F9F9', LabelForeground: '#FF1A1A1A', SeparatorColor: '#30000000' },
+  'Glass': { ...base, Backdrop: 'Blur', BackgroundColor: '#30FFFFFF', BorderColor: '#60FFFFFF', CornerRadius: 22, Indicator: 'Glow' },
+  'Classic Shelf': { ...base, Backdrop: 'Gradient', BackgroundColor: '#B0505660', BackgroundColor2: '#E0181A1E', BorderColor: '#80A0A8B0',
+    CornerRadius: 6, Reflection: true, Indicator: 'Glow', ActiveIndicatorColor: '#FF9AD0FF' },
+  'Minimal': { ...base, Backdrop: 'None', BackgroundColor: '#00000000', BorderColor: '#00000000', TopHighlight: false, Indicator: 'Bar' },
+  'Solid Dark': { ...base, Backdrop: 'Solid', BackgroundColor: '#F01C1C1E', BorderColor: '#20FFFFFF', CornerRadius: 12 },
+};
+const isDwm = t => ['Acrylic', 'Mica', 'Blur'].includes(t.Backdrop);
+const radiusOf = t => isDwm(t) ? Math.min(t.CornerRadius, 8) : t.CornerRadius; // Windows 11 clamps DWM corners
+
+// ---------- generic app icons (100x100 viewBox) ----------
+function gear(cx, cy, rOut, rIn, teeth) {
+  let d = '';
+  for (let i = 0; i < teeth * 2; i++) {
+    const a0 = (i / (teeth * 2)) * Math.PI * 2, a1 = ((i + 1) / (teeth * 2)) * Math.PI * 2;
+    const r = i % 2 ? rIn : rOut;
+    const p0 = [cx + r * Math.cos(a0), cy + r * Math.sin(a0)], p1 = [cx + r * Math.cos(a1), cy + r * Math.sin(a1)];
+    d += (i === 0 ? 'M' : 'L') + p0.join(',') + 'L' + p1.join(',');
+  }
+  return d + 'Z';
+}
+const ICONS = {
+  files: `<defs><linearGradient id="fa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD35C"/><stop offset="1" stop-color="#F2A81D"/></linearGradient>
+    <linearGradient id="fb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E9A21A"/><stop offset="1" stop-color="#C98208"/></linearGradient></defs>
+    <path d="M8 24a6 6 0 0 1 6-6h24l8 8h40a6 6 0 0 1 6 6v8H8z" fill="url(#fb)"/>
+    <rect x="8" y="32" width="84" height="54" rx="6" fill="url(#fa)"/>
+    <rect x="8" y="32" width="84" height="3" fill="#fff" opacity=".35"/>`,
+  browser: `<defs><linearGradient id="ba" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3DB5FF"/><stop offset="1" stop-color="#1450D6"/></linearGradient></defs>
+    <circle cx="50" cy="50" r="42" fill="url(#ba)"/>
+    <g fill="none" stroke="#fff" stroke-width="4" opacity=".92"><circle cx="50" cy="50" r="30"/><ellipse cx="50" cy="50" rx="13" ry="30"/>
+    <path d="M20 50h60M24 36h52M24 64h52"/></g>`,
+  mail: `<defs><linearGradient id="ma" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A8DFF"/><stop offset="1" stop-color="#155FD0"/></linearGradient></defs>
+    <rect x="6" y="6" width="88" height="88" rx="20" fill="url(#ma)"/>
+    <rect x="20" y="30" width="60" height="42" rx="5" fill="#fff"/>
+    <path d="M22 33l28 21 28-21" fill="none" stroke="#155FD0" stroke-width="4" stroke-linejoin="round"/>`,
+  terminal: `<rect x="6" y="6" width="88" height="88" rx="20" fill="#1E1F24"/><rect x="6" y="6" width="88" height="88" rx="20" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="2"/>
+    <path d="M24 36l16 14-16 14" fill="none" stroke="#5BE08A" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M46 66h28" stroke="#E8E8E8" stroke-width="7" stroke-linecap="round"/>`,
+  code: `<defs><linearGradient id="ca" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7C5CFF"/><stop offset="1" stop-color="#3A2BB8"/></linearGradient></defs>
+    <rect x="6" y="6" width="88" height="88" rx="20" fill="url(#ca)"/>
+    <path d="M38 32L20 50l18 18M62 32l18 18-18 18" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M55 28L45 72" stroke="#C9BEFF" stroke-width="6" stroke-linecap="round"/>`,
+  music: `<defs><linearGradient id="mu" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF5C8A"/><stop offset="1" stop-color="#E0284F"/></linearGradient></defs>
+    <rect x="6" y="6" width="88" height="88" rx="20" fill="url(#mu)"/>
+    <path d="M40 66V30l32-6v36" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round"/>
+    <ellipse cx="33" cy="67" rx="9" ry="7" fill="#fff"/><ellipse cx="65" cy="61" rx="9" ry="7" fill="#fff"/>`,
+  photos: `<defs><linearGradient id="pa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6EC8FF"/><stop offset="1" stop-color="#C6ECFF"/></linearGradient>
+    <clipPath id="pc"><rect x="6" y="6" width="88" height="88" rx="20"/></clipPath></defs>
+    <g clip-path="url(#pc)"><rect x="6" y="6" width="88" height="88" fill="url(#pa)"/>
+    <circle cx="70" cy="30" r="9" fill="#FFD84D"/>
+    <path d="M6 80l26-30 18 20 14-12 30 28v8H6z" fill="#2FAE63"/><path d="M6 94l30-26 20 14 38-16v28z" fill="#1F8A4C"/></g>`,
+  notes: `<rect x="14" y="8" width="72" height="84" rx="10" fill="#FFE27A"/><rect x="14" y="8" width="72" height="18" rx="10" fill="#F5B82E"/>
+    <rect x="14" y="18" width="72" height="8" fill="#F5B82E"/>
+    <g stroke="#B8860B" stroke-width="4" stroke-linecap="round" opacity=".55"><path d="M26 42h48M26 56h48M26 70h32"/></g>`,
+  settings: `<defs><linearGradient id="sa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8A8F99"/><stop offset="1" stop-color="#5A5F69"/></linearGradient></defs>
+    <rect x="6" y="6" width="88" height="88" rx="20" fill="url(#sa)"/>
+    <path d="${gear(50, 50, 30, 23, 9)}" fill="#EDEEF0"/><circle cx="50" cy="50" r="11" fill="#6A6F79"/>`,
+  calc: `<rect x="6" y="6" width="88" height="88" rx="20" fill="#2B2D33"/>
+    <rect x="20" y="18" width="60" height="18" rx="4" fill="#9FE3B5"/>
+    <g fill="#E6E6E6">${[0,1,2].map(r => [0,1,2].map(c => `<rect x="${20 + c * 22}" y="${44 + r * 14}" width="16" height="10" rx="3" ${c === 2 && r === 2 ? 'fill="#FF9F2E"' : ''}/>`).join('')).join('')}</g>`,
+  chat: `<defs><linearGradient id="ch" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#36D3A3"/><stop offset="1" stop-color="#11946F"/></linearGradient></defs>
+    <rect x="6" y="6" width="88" height="88" rx="20" fill="url(#ch)"/>
+    <path d="M24 30h52a6 6 0 0 1 6 6v24a6 6 0 0 1-6 6H46l-14 12V66h-8a6 6 0 0 1-6-6V36a6 6 0 0 1 6-6z" fill="#fff"/>
+    <g fill="#11946F"><circle cx="38" cy="48" r="4"/><circle cx="50" cy="48" r="4"/><circle cx="62" cy="48" r="4"/></g>`,
+};
+// Stack preview thumbnails (Downloads)
+const DOCS = [
+  `<rect x="18" y="8" width="64" height="84" rx="6" fill="#fff"/><rect x="18" y="8" width="64" height="20" rx="6" fill="#E5483A"/><text x="50" y="23" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter">PDF</text>
+   <g stroke="#ccc" stroke-width="4"><path d="M28 42h44M28 54h44M28 66h30"/></g>`,
+  `<rect x="18" y="8" width="64" height="84" rx="6" fill="#fff"/><rect x="18" y="8" width="64" height="84" rx="6" fill="none" stroke="#ddd" stroke-width="2"/>
+   <path d="M18 72l20-20 14 14 10-8 20 18v10a6 6 0 0 1-6 6H24a6 6 0 0 1-6-6z" fill="#47B36E"/><circle cx="64" cy="32" r="8" fill="#FFC93C"/>`,
+  `<rect x="18" y="8" width="64" height="84" rx="6" fill="#F4C542"/><path d="M46 8h8v8h-8zM46 22h8v8h-8zM46 36h8v8h-8z" fill="#8A6A10"/><rect x="42" y="50" width="16" height="18" rx="3" fill="#8A6A10"/>`,
+];
+const svg = (inner, size) => `<svg viewBox="0 0 100 100" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+
+// ---------- widgets (WidgetRenderer.cs) ----------
+const RED = '#E84B3C', AMBER = '#F2A61D', GREEN = '#3CC47A';
+const tempColor = (c, warm, hot) => c >= hot ? RED : c >= warm ? AMBER : GREEN;
+function tile(w, dark) {
+  const top = dark ? 'rgba(58,58,62,.94)' : 'rgba(255,255,255,.96)', bot = dark ? 'rgba(36,36,40,.94)' : 'rgba(232,232,236,.96)';
+  const pen = dark ? 'rgba(255,255,255,.25)' : 'rgba(0,0,0,.19)';
+  const sw = Math.max(0.6, w / 80);
+  return `<defs><linearGradient id="tg${dark}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bot}"/></linearGradient></defs>
+    <rect x="${sw / 2}" y="${sw / 2}" width="${w - sw}" height="${w - sw}" rx="${w * 0.22}" fill="url(#tg${dark})" stroke="${pen}" stroke-width="${sw}"/>`;
+}
+const T = (x, y, s, fill, text, weight = 600, extra = '') =>
+  `<text x="${x}" y="${y}" font-size="${s}" font-weight="${weight}" fill="${fill}" text-anchor="middle" dominant-baseline="central" font-family="'Segoe UI Variable Display', Inter, sans-serif" ${extra}>${text}</text>`;
+function gaugeArc(cx, cy, r, frac, stroke, width) {
+  const a0 = 135 * Math.PI / 180, a1 = (135 + 270 * frac) * Math.PI / 180;
+  const p0 = [cx + r * Math.cos(a0), cy + r * Math.sin(a0)], p1 = [cx + r * Math.cos(a1), cy + r * Math.sin(a1)];
+  return `<path d="M${p0} A${r} ${r} 0 ${270 * frac > 180 ? 1 : 0} 1 ${p1}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round"/>`;
+}
+function ringArc(cx, cy, r, frac, stroke, width) {
+  const a0 = -Math.PI / 2, a1 = a0 + frac * Math.PI * 2;
+  const p0 = [cx + r * Math.cos(a0), cy + r * Math.sin(a0)], p1 = [cx + r * Math.cos(a1), cy + r * Math.sin(a1)];
+  return `<path d="M${p0} A${r} ${r} 0 ${frac > 0.5 ? 1 : 0} 1 ${p1}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round"/>`;
+}
+function spark(w, hist, max, color, l, wf, b, hf) {
+  const left = w * l, ww = w * wf, bottom = w - w * b, h = w * hf;
+  let d = `M${left},${bottom}`;
+  hist.forEach((v, i) => d += ` L${left + ww * i / (hist.length - 1)},${bottom - h * v / max}`);
+  return `<path d="${d} L${left + ww},${bottom} Z" fill="${color}"/>`;
+}
+const CPU_HIST = [.18,.22,.2,.31,.28,.25,.4,.36,.3,.27,.34,.45,.38,.33,.29,.31,.36,.42,.39,.34];
+const NET_DOWN = [2,3,2.5,6,12,18,14,9,7,11,16,22,19,15,12,10,13,17,14,12];
+const NET_UP = [.5,.6,.4,1,1.5,2,1.2,.9,.8,1.1,1.6,2.2,1.9,1.4,1.2,1,1.3,1.6,1.4,1.2];
+function widget(kind, w, dark) {
+  const fg = dark ? '#FFFFFF' : '#1A1A1A';
+  const acc = ACCENT;
+  let s = '';
+  const cx = w / 2, cy = w / 2;
+  if (kind === 'clock') {
+    s += tile(w, dark);
+    const band = w * 0.28;
+    s += `<clipPath id="cc${w}"><rect width="${w}" height="${w}" rx="${w * 0.22}"/></clipPath><rect width="${w}" height="${band}" fill="${acc}" clip-path="url(#cc${w})"/>`;
+    s += T(cx, band / 2, band * 0.58, '#fff', 'TUE 8');
+    const body = w - band;
+    s += T(cx, band + body * 0.40, w * 0.32, fg, '9:41');
+    s += T(cx, band + body * 0.80, w * 0.15, dark ? 'rgba(255,255,255,.69)' : 'rgba(26,26,26,.69)', 'AM');
+  } else if (kind === 'cpucombo' || kind === 'gpucombo') {
+    const cpu = kind === 'cpucombo';
+    const usage = cpu ? 0.34 : 0.62, temp = cpu ? 58 : 71, label = cpu ? 'CPU' : 'GPU', warm = 70, hot = cpu ? 85 : 83;
+    s += tile(w, dark);
+    const lc = usage > .9 ? RED : usage > .7 ? AMBER : acc, tc = tempColor(temp, warm, hot);
+    const hist = cpu ? CPU_HIST : CPU_HIST.map(v => Math.min(1, v * 1.6));
+    s += spark(w, hist, 1, rgba(lc, 0.19), 0.08, 0.84, 0.1, 0.7);
+    const track = dark ? 'rgba(255,255,255,.22)' : 'rgba(26,26,26,.22)';
+    s += gaugeArc(cx, cy, w * .38, 1, track, w * .075) + gaugeArc(cx, cy, w * .27, 1, track, w * .055);
+    s += gaugeArc(cx, cy, w * .38, usage, lc, w * .075) + gaugeArc(cx, cy, w * .27, (temp - 20) / 80, tc, w * .055);
+    s += T(cx, cy - w * .055, w * .16, fg, Math.round(usage * 100) + '%');
+    s += T(cx, cy + w * .09, w * .12, tc, temp + '°');
+    s += T(cx, w - w * .12, w * .1, fg, label, 400);
+  } else if (kind === 'ram') {
+    const v = 0.58;
+    s += tile(w, dark);
+    const a = v > .9 ? RED : v > .7 ? AMBER : acc;
+    s += `<circle cx="${cx}" cy="${cy}" r="${w * .34}" fill="none" stroke="${dark ? 'rgba(255,255,255,.25)' : 'rgba(26,26,26,.25)'}" stroke-width="${w * .09}"/>`;
+    s += ringArc(cx, cy, w * .34, v, a, w * .09);
+    s += T(cx, cy - w * .02, w * .22, fg, Math.round(v * 100));
+    s += T(cx, cy + w * .16, w * .12, fg, 'RAM', 400);
+  } else if (kind === 'net') {
+    s += tile(w, dark);
+    const max = Math.max(...NET_DOWN, ...NET_UP);
+    s += spark(w, NET_DOWN, max, rgba(acc, .25), .08, .84, .1, .7) + spark(w, NET_UP, max, rgba(GREEN, .25), .08, .84, .1, .7);
+    const row = (arrow, text, c, y) => {
+      const size = w * .15;
+      return `<text x="${cx}" y="${y}" font-size="${size}" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="Inter, sans-serif" fill="${fg}"><tspan fill="${c}">${arrow}</tspan> ${text}</text>`;
+    };
+    s += row('↓', '12.4 MB/s', acc, w * .36) + row('↑', '1.2 MB/s', GREEN, w * .64);
+  } else if (kind === 'kill' || kind === 'killed') {
+    const killed = kind === 'killed', green = '#2FB35E', rad = w * .22;
+    if (killed) s += `<defs><linearGradient id="kg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E54B3C"/><stop offset="1" stop-color="#A82318"/></linearGradient></defs>
+      <rect x=".5" y=".5" width="${w - 1}" height="${w - 1}" rx="${rad}" fill="url(#kg)" stroke="rgba(255,255,255,.38)"/>`;
+    else s += tile(w, dark);
+    const c = [cx, w * .43], gr = w * .24, st = killed ? '#fff' : green, sw = w * .05;
+    s += `<g fill="none" stroke="${st}" stroke-width="${sw}"><circle cx="${c[0]}" cy="${c[1]}" r="${gr}"/><ellipse cx="${c[0]}" cy="${c[1]}" rx="${gr * .45}" ry="${gr}"/>
+      <path d="M${c[0] - gr},${c[1]}H${c[0] + gr}"/></g>`;
+    if (killed) s += `<path d="M${c[0] - gr * 1.15},${c[1] + gr * 1.15}L${c[0] + gr * 1.15},${c[1] - gr * 1.15}" stroke="#fff" stroke-width="${w * .075}" stroke-linecap="round"/>`;
+    s += T(cx, w - w * .16, w * .13, killed ? '#fff' : green, killed ? 'KILLED' : 'LIVE', 700);
+  } else if (kind === 'cputemp') {
+    const c = 64;
+    s += tile(w, dark);
+    s += gaugeArc(cx, cy, w * .34, 1, dark ? 'rgba(255,255,255,.25)' : 'rgba(26,26,26,.25)', w * .09);
+    s += gaugeArc(cx, cy, w * .34, (c - 20) / 80, tempColor(c, 70, 85), w * .09);
+    s += T(cx, cy - w * .02, w * .22, fg, c + '°');
+    s += T(cx, w - w * .17, w * .12, fg, 'CPU', 400);
+  }
+  return `<svg width="${w}" height="${w}" viewBox="0 0 ${w} ${w}" xmlns="http://www.w3.org/2000/svg">${s}</svg>`;
+}
+
+// ---------- dock layout (DockWindow.Layout.cs: smooth zoom, anchored at the cursor) ----------
+// items: { icon | widget | stack | sep, label, running, active, windows }
+function drawDock(stage, { theme, items, S = 48, SP = 8, zoomFactor = 1.7, zoomRange = 2.5, edgeGap = 6, hoverIndex = -1, hoverLabel, hoverFrac = 0.5, stretch = false }) {
+  const t = THEMES[theme];
+  const W = stage.clientWidth, H = stage.clientHeight, pad = t.Padding, thick = S + pad * 2;
+  const rest = items.map(it => it.sep ? Math.max(2, S * 0.16) + SP : S);
+  const total = rest.reduce((a, b) => a + b, 0) + SP * (items.length - 1);
+  const start = (W - total) / 2;
+  const restStart = []; { let u = start; rest.forEach((l, i) => { restStart.push(u); u += l + SP; }); }
+
+  let anchor = null;
+  if (hoverIndex >= 0) anchor = restStart[hoverIndex] + rest[hoverIndex] * hoverFrac;
+  const unit = S + SP;
+  const scale = items.map((it, i) => {
+    if (anchor == null || it.sep) return 1;
+    const d = Math.abs(anchor - (restStart[i] + rest[i] / 2)) / unit / zoomRange;
+    const f = d >= 1 ? 0 : (Math.cos(Math.PI * d) + 1) / 2;
+    return 1 + (zoomFactor - 1) * f;
+  });
+  const len = items.map((it, i) => it.sep ? rest[i] : rest[i] * scale[i]);
+  const cur = []; { let x = 0; len.forEach(l => { cur.push(x); x += l + SP; }); }
+  let offset = start;
+  if (anchor != null) offset = anchor - (cur[hoverIndex] + len[hoverIndex] * hoverFrac);
+  const curTotal = len.reduce((a, b) => a + b, 0) + SP * (items.length - 1);
+
+  // Shelf: resting width by default; StretchShelfOnZoom makes it follow the magnified row.
+  const shelfL = stretch ? offset - pad : start - pad, shelfW = (stretch ? curTotal : total) + pad * 2;
+  const shelfTop = H - edgeGap - thick, r = radiusOf(t);
+  const shelf = document.createElement('div');
+  shelf.className = 'shelf';
+  Object.assign(shelf.style, { left: shelfL + 'px', top: shelfTop + 'px', width: shelfW + 'px', height: thick + 'px', borderRadius: r + 'px' });
+  if (t.Backdrop === 'Acrylic') Object.assign(shelf.style, { background: css(t.BackgroundColor), backdropFilter: 'blur(30px) saturate(1.25)' });
+  else if (t.Backdrop === 'Blur') Object.assign(shelf.style, { background: css(t.BackgroundColor), backdropFilter: 'blur(14px)' });
+  else if (t.Backdrop === 'Solid') shelf.style.background = css(t.BackgroundColor);
+  else if (t.Backdrop === 'Gradient') shelf.style.background = `linear-gradient(180deg, ${css(t.BackgroundColor)}, ${css(t.BackgroundColor2)})`;
+  if (t.Backdrop !== 'None' && t.BorderThickness > 0) shelf.style.border = `${t.BorderThickness}px solid ${css(t.BorderColor)}`;
+  if (t.TopHighlight && t.Backdrop !== 'None') {
+    const hl = document.createElement('div');
+    const inset = Math.max(r, 4);
+    Object.assign(hl.style, { position: 'absolute', left: inset - t.BorderThickness + 'px', right: inset - t.BorderThickness + 'px', top: '0px', height: '1px',
+      background: t.IsDark ? 'rgba(255,255,255,.15)' : 'rgba(255,255,255,.38)' });
+    shelf.appendChild(hl);
+  }
+  stage.appendChild(shelf);
+
+  const iconBottom = H - edgeGap - pad;
+  const indV = H - (edgeGap + Math.max(3, pad * 0.45));
+  items.forEach((it, i) => {
+    const u = offset + cur[i];
+    if (it.sep) {
+      const el = document.createElement('div');
+      el.className = 'abs';
+      Object.assign(el.style, { left: (u + len[i] / 2 - 0.6) + 'px', top: (H - edgeGap - thick + pad * 0.6) + 'px', width: '1.2px',
+        height: (thick - pad * 1.2) + 'px', background: css(t.SeparatorColor), borderRadius: '0.6px' });
+      stage.appendChild(el);
+      return;
+    }
+    const w = len[i], top = iconBottom - w;
+
+    // Glow indicator under running icons
+    if (t.Indicator === 'Glow' && it.running) {
+      const c = it.active ? css(t.ActiveIndicatorColor) : css(t.IndicatorColor);
+      const g = document.createElement('div');
+      g.className = 'abs';
+      const gw = w * 1.1, gh = w * 0.5, gcy = H - (edgeGap - w * 0.1 + gh / 2);
+      Object.assign(g.style, { left: (u + w / 2 - gw / 2) + 'px', top: (gcy - gh / 2) + 'px', width: gw + 'px', height: gh + 'px',
+        background: `radial-gradient(closest-side, ${c.startsWith('rgba') ? c : rgba(c, 1)} 0%, transparent 100%)`, opacity: it.active ? 150 / 255 : 90 / 255 });
+      stage.appendChild(g);
+    }
+
+    let html;
+    if (it.widget) html = widget(it.widget, w, t.IsDark);
+    else if (it.stack) {
+      html = `<svg viewBox="0 0 100 100" width="${w}" height="${w}">` + [2, 1, 0].map(k => {
+        const sh = 0.80 - k * 0.04, sz = 100 * sh, out = k * 8;
+        const x = 50 - sz / 2, y = 50 - sz / 2 - out + 4;
+        return `<g transform="rotate(${(k - 1) * 5} 50 ${50 - out}) translate(${x} ${y}) scale(${sh})">${DOCS[k]}</g>`;
+      }).join('') + `</svg>`;
+    } else html = svg(ICONS[it.icon], w);
+    const el = document.createElement('div');
+    el.className = it.widget ? 'abs' : 'icon';
+    Object.assign(el.style, { left: u + 'px', top: top + 'px', width: w + 'px', height: w + 'px' });
+    el.innerHTML = html;
+    stage.appendChild(el);
+
+    // Reflection (Classic Shelf, bottom edge): mirrored below the icon, clipped to the shelf
+    if (t.Reflection && !it.widget) {
+      const rf = document.createElement('div');
+      rf.className = 'abs';
+      Object.assign(rf.style, { left: (u - shelfL - t.BorderThickness) + 'px', top: (iconBottom + 1 - shelfTop - t.BorderThickness) + 'px', width: w + 'px', height: w + 'px',
+        transform: 'scaleY(-1)', transformOrigin: 'center', opacity: t.ReflectionOpacity,
+        webkitMaskImage: 'linear-gradient(to top, #000 0%, transparent 45%)', maskImage: 'linear-gradient(to top, #000 0%, transparent 45%)' });
+      rf.innerHTML = html;
+      shelf.appendChild(rf);
+    }
+
+    // Dot / bar indicator
+    if (it.running && t.Indicator !== 'None') {
+      const c = it.active ? css(t.ActiveIndicatorColor) : css(t.IndicatorColor);
+      const d = document.createElement('div');
+      d.className = 'abs';
+      const cu = u + w / 2;
+      if (t.Indicator === 'Bar') {
+        const l = it.active ? S * 0.45 : S * 0.22;
+        Object.assign(d.style, { left: (cu - l / 2) + 'px', top: (indV - 1.5) + 'px', width: l + 'px', height: '3px', borderRadius: '1.5px', background: c });
+      } else {
+        const rr = it.active ? 2.6 : 2.1;
+        Object.assign(d.style, { left: (cu - rr) + 'px', top: (indV - rr) + 'px', width: rr * 2 + 'px', height: rr * 2 + 'px', borderRadius: '50%', background: c });
+      }
+      stage.appendChild(d);
+    }
+
+    // Window-count badge
+    if (it.windows > 1) {
+      const size = Math.max(14, w * 0.3);
+      const b = document.createElement('div');
+      b.className = 'abs';
+      Object.assign(b.style, { left: (u + w - size * 0.35 - size / 2) + 'px', top: (top + size * 0.35 - size / 2) + 'px', width: size + 'px', height: size + 'px',
+        borderRadius: '50%', background: ACCENT, boxShadow: '0 0 0 1px #fff inset', color: '#fff', font: `600 ${size * 0.6}px Inter, sans-serif`,
+        display: 'flex', alignItems: 'center', justifyContent: 'center' });
+      b.textContent = it.windows;
+      stage.appendChild(b);
+    }
+
+    // Hover label
+    if (i === hoverIndex) {
+      const text = hoverLabel ?? it.label;
+      const lab = document.createElement('div');
+      lab.className = 'label';
+      Object.assign(lab.style, { background: css(t.LabelBackground), color: css(t.LabelForeground), border: `0.8px solid ${css(t.BorderColor)}`, left: (u + w / 2) + 'px' });
+      const lines = text.split('\n');
+      if (lines.length > 1) { lab.style.lineHeight = (12 * 1.45) + 'px'; lab.innerHTML = `<b>${lines[0]}</b>\n` + lines.slice(1).join('\n'); }
+      else lab.textContent = text;
+      stage.appendChild(lab);
+      lab.style.top = (top - 8 - lab.offsetHeight) + 'px';
+    }
+  });
+}
+
+// ---------- scenes ----------
+const APPS = [
+  { icon: 'files', label: 'File Explorer', running: true },
+  { icon: 'browser', label: 'Browser', running: true, active: true },
+  { icon: 'mail', label: 'Mail', running: true },
+  { icon: 'chat', label: 'Chat' },
+  { icon: 'code', label: 'Code Editor', running: true, windows: 2 },
+  { icon: 'terminal', label: 'Terminal', running: true, windows: 3 },
+  { icon: 'music', label: 'Music' },
+  { icon: 'photos', label: 'Photos' },
+  { icon: 'notes', label: 'Notes' },
+  { icon: 'calc', label: 'Calculator' },
+  { icon: 'settings', label: 'Settings' },
+];
+const STACK = { stack: true, label: 'Downloads' };
+const WIDGETS = [{ widget: 'clock', label: 'Clock' }, { widget: 'cpucombo', label: 'CPU' }, { widget: 'ram', label: 'RAM' }, { widget: 'net', label: 'Network' }];
+
+function stage(w, h, wall, parent = document.getElementById('root'), extra = {}) {
+  const s = document.createElement('div');
+  s.className = 'stage ' + wall;
+  Object.assign(s.style, { width: w + 'px', height: h + 'px' }, extra);
+  parent.appendChild(s);
+  return s;
+}
+
+const view = new URLSearchParams(location.search).get('view') || 'hero';
+if (view === 'hero') {
+  const s = stage(1280, 560, 'wall-dark');
+  const win = document.createElement('div');
+  win.className = 'window';
+  Object.assign(win.style, { left: '250px', top: '46px', width: '780px', height: '380px' });
+  win.innerHTML = `<div class="bar">Browser<i>– □ ×</i></div>
+    <div style="padding:22px 26px;font:13px Inter,sans-serif;color:rgba(255,255,255,.75)">
+      <div style="height:30px;border-radius:15px;background:rgba(255,255,255,.07);margin-bottom:24px"></div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px">
+        ${Array.from({ length: 6 }, (_, k) => `<div style="height:110px;border-radius:10px;background:linear-gradient(135deg, rgba(255,255,255,.08), rgba(255,255,255,.03))"></div>`).join('')}
+      </div></div>`;
+  s.appendChild(win);
+  drawDock(s, { theme: 'Fluent Dark', items: [...APPS, { sep: true }, STACK, { sep: true }, ...WIDGETS], hoverIndex: 4, hoverFrac: 0.45, stretch: true });
+} else if (view === 'themes') {
+  const grid = document.createElement('div');
+  Object.assign(grid.style, { display: 'grid', gridTemplateColumns: 'repeat(2, 640px)', gap: '0', width: '1280px' });
+  document.getElementById('root').appendChild(grid);
+  const items = [APPS[0], APPS[1], APPS[2], APPS[4], APPS[5], APPS[6], APPS[7], { sep: true }, STACK, { widget: 'clock' }];
+  const panels = [
+    ['Fluent Dark', 'wall-dark', 'Acrylic, dot indicators'],
+    ['Fluent Light', 'wall-light', 'Acrylic, follows light mode'],
+    ['Glass', 'wall-teal', 'Blur, glow indicators'],
+    ['Classic Shelf', 'wall-dusk', 'Gradient shelf with reflections'],
+    ['Minimal', 'wall-dark', 'No shelf, bar indicators'],
+    ['Solid Dark', 'wall-teal', 'Solid shelf'],
+  ];
+  for (const [name, wall, desc] of panels) {
+    const s = stage(640, 200, wall, grid, { borderRight: '1px solid rgba(0,0,0,.35)', borderBottom: '1px solid rgba(0,0,0,.35)', boxSizing: 'border-box' });
+    const cap = document.createElement('div');
+    cap.className = 'caption';
+    cap.style.color = THEMES[name].IsDark ? '#fff' : '#1a1a1a';
+    cap.innerHTML = `${name}<small>${desc}</small>`;
+    s.appendChild(cap);
+    drawDock(s, { theme: name, items, S: 44, edgeGap: 10 });
+  }
+} else if (view === 'widgets') {
+  const s = stage(1280, 290, 'wall-dusk');
+  drawDock(s, {
+    theme: 'Fluent Dark', S: 72, SP: 12, zoomFactor: 1.35, edgeGap: 14,
+    items: [{ widget: 'clock' }, { widget: 'cpucombo' }, { widget: 'gpucombo' }, { widget: 'ram' }, { widget: 'cputemp' }, { widget: 'net' }, { widget: 'kill' }, { widget: 'killed' }],
+    stretch: true, hoverIndex: 1, hoverLabel: 'CPU – 8-Core Processor\nUsage  34%\nTemperature  58°C',
+  });
+}
+document.body.dataset.ready = '1';
+</script>
+</body>
+</html>
