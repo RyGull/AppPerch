@@ -97,3 +97,11 @@ Drop a `.json` file into `%APPDATA%\WinDock\Themes`:
 ```
 
 `Backdrop`: `None`, `Solid`, `Gradient`, `Acrylic`, `Mica`, `Blur`. `Indicator`: `Dot`, `Bar`, `Glow`, `None`. Colours are `#AARRGGBB`, `#RRGGBB`, or `accent`.
+
+## Contributing
+
+Issues and pull requests are welcome. Build instructions are above; `CLAUDE.md` has notes on the code layout and design rules.
+
+## License
+
+WinDock is open source under the [MIT License](LICENSE). Release builds bundle third-party components under their own licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

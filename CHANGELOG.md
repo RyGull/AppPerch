@@ -3,6 +3,13 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [0.6.2] - 2026-12-08
+
+### Changed
+- **WinDock is now open source under the MIT License.** Anyone can use, modify and redistribute it. See `LICENSE`.
+- Added `THIRD-PARTY-NOTICES.md` listing the bundled open-source components and their licenses (LibreHardwareMonitorLib, DiskInfoToolkit and RAMSPDToolkit under MPL-2.0, HidSharp under Apache-2.0, .NET under MIT).
+- The installer and the framework-dependent zip now include `LICENSE` and `THIRD-PARTY-NOTICES.md`, and the exe and installer carry the copyright notice.
+
 ## [0.6.1] - 2026-12-04
 
 ### Fixed

@@ -75,7 +75,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item publish/sc/WinDock.exe "dist/WinDock-$env:TAG-win-x64-portable.exe"
-          Compress-Archive -Path publish/fd/WinDock.exe -DestinationPath "dist/WinDock-$env:TAG-win-x64-framework-dependent.zip" -Force
+          Compress-Archive -Path publish/fd/WinDock.exe, LICENSE, THIRD-PARTY-NOTICES.md -DestinationPath "dist/WinDock-$env:TAG-win-x64-framework-dependent.zip" -Force
           Get-ChildItem dist | Format-Table Name, Length
 
       - uses: actions/upload-artifact@v6

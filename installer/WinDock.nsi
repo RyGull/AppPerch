@@ -34,7 +34,7 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "${APP_NAME} Setup"
 VIAddVersionKey "CompanyName" "${PUBLISHER}"
-VIAddVersionKey "LegalCopyright" "${PUBLISHER}"
+VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 RyGull. MIT License."
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
@@ -79,6 +79,8 @@ Section "${APP_NAME} (required)" SecCore
 
   SetOutPath "$INSTDIR"
   File "/oname=${APP_EXE}" "${SRC_EXE}"
+  File "/oname=LICENSE.txt" "..\LICENSE"
+  File "/oname=THIRD-PARTY-NOTICES.md" "..\THIRD-PARTY-NOTICES.md"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
   ; Add/Remove Programs entry (per-user)
@@ -131,6 +133,8 @@ Section "Uninstall"
 
   Delete "$INSTDIR\${APP_EXE}"
   Delete "$INSTDIR\Uninstall.exe"
+  Delete "$INSTDIR\LICENSE.txt"
+  Delete "$INSTDIR\THIRD-PARTY-NOTICES.md"
   RMDir  "$INSTDIR"
 
   Delete "$SMPROGRAMS\${APP_NAME}.lnk"

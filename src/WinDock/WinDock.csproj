@@ -11,9 +11,10 @@
     <RootNamespace>WinDock</RootNamespace>
     <AssemblyName>WinDock</AssemblyName>
     <Product>WinDock</Product>
-    <Version>0.6.1</Version>
+    <Version>0.6.2</Version>
     <ApplicationIcon>Assets\WinDock.ico</ApplicationIcon>
     <Company>WinDock</Company>
+    <Copyright>Copyright (c) 2026 RyGull. MIT License.</Copyright>
     <Description>A modern, customisable application dock for Windows.</Description>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <StartupObject>WinDock.Program</StartupObject>
