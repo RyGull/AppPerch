@@ -304,7 +304,7 @@ public sealed partial class DockWindow
                 menu.Items.Add(Item("Sensor settings…", () => App.Instance.ShowSettings(this, tab: "Widgets")));
                 break;
             case WidgetKind.Network:
-                menu.Items.Add(Item("Show bits per second (Mb/s)", () => { _settings.NetworkBits = !_settings.NetworkBits; SaveAndRebuild(); UpdateWidgets(); },
+                menu.Items.Add(Item("Show speeds in bits (Mb/s) instead of bytes (MB/s)", () => { _settings.NetworkBits = !_settings.NetworkBits; SaveAndRebuild(); UpdateWidgets(); },
                     check: _settings.NetworkBits));
                 menu.Items.Add(Item("Network settings", () => AppLauncher.Open("ms-settings:network-status")));
                 break;

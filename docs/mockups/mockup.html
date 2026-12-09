@@ -277,7 +277,7 @@ function widget(kind, w, dark) {
       const size = w * .15;
       return `<text x="${cx}" y="${y}" font-size="${size}" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="Inter, sans-serif" fill="${fg}"><tspan fill="${c}">${arrow}</tspan> ${text}</text>`;
     };
-    s += row('↓', '12.4 MB/s', acc, w * .36) + row('↑', '1.2 MB/s', GREEN, w * .64);
+    s += row('↓', '98.6 Mb/s', acc, w * .36) + row('↑', '9.8 Mb/s', GREEN, w * .64);
   } else if (kind === 'kill' || kind === 'killed') {
     const killed = kind === 'killed', green = '#2FB35E', rad = w * .22;
     if (killed) s += `<defs><linearGradient id="kg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E54B3C"/><stop offset="1" stop-color="#A82318"/></linearGradient></defs>
@@ -545,7 +545,7 @@ if (view === 'hero') {
       <div class="note">CPU, GPU and memory temperatures need administrator rights to read, so they come from a small sensor service (WinDockSensors.exe) installed in Program Files and started with Windows. WinDock itself always runs with your normal rights. Installing, updating or removing the service asks for administrator permission once.</div>
       <h4>Units</h4>
       <div class="chk">Show temperatures in °F</div>
-      <div class="chk">Show network speed in bits per second (Mb/s)</div>
+      <div class="chk on">Show network speeds in bits (Mb/s, like internet plans and speed tests) instead of bytes (MB/s)</div>
     </div></div>`);
   drawDock(s, {
     theme: 'Fluent Dark', S: 44, edgeGap: 8,

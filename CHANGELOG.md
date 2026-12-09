@@ -3,6 +3,12 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [0.9.0] - 2026-12-09
+
+### Changed
+- **Network speeds show in bits (Mb/s) by default**, the unit internet plans and speed tests use. This applies to new installs and new docks; existing docks keep their setting. Switch back in Settings → Widgets or by right-clicking the network widget.
+- Clearer wording for that option: it picks bits (Kb/s, Mb/s) or bytes (KB/s, MB/s). The scale (K, M, G) still follows the speed, so light traffic reads in Kb/s.
+
 ## [0.8.3] - 2026-12-09
 
 ### Fixed

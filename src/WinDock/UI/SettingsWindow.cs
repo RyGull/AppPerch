@@ -754,7 +754,7 @@ public sealed class SettingsWindow : Window
                  "most DDR4 modules don't have one."),
             Header("Units"),
             Check("Show temperatures in °F", () => _s.TemperatureFahrenheit, v => _s.TemperatureFahrenheit = v),
-            Check("Show network speed in bits per second (Mb/s)", () => _s.NetworkBits, v => _s.NetworkBits = v),
+            Check("Show network speeds in bits (Mb/s, like internet plans and speed tests) instead of bytes (MB/s)", () => _s.NetworkBits, v => _s.NetworkBits = v),
             Header("Available widgets"),
             Note("Clock (with AM/PM), CPU / GPU / memory usage, CPU / GPU / memory temperature, combined usage + temperature " +
                  "widgets for CPU, GPU and memory, network up/down, Recycle Bin, power, show desktop and battery. Hover any " +

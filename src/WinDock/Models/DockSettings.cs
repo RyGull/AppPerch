@@ -88,8 +88,11 @@ public sealed class DockSettings
     public bool ShowWindowCountBadge { get; set; } = true;
     public double Opacity { get; set; } = 1.0;
     public bool TemperatureFahrenheit { get; set; }
-    /// <summary>Network widget shows bits per second (Mb/s) instead of bytes (MB/s).</summary>
-    public bool NetworkBits { get; set; }
+    /// <summary>
+    /// Network widget shows bits per second (Mb/s, as internet plans and speed tests quote them) instead
+    /// of bytes (MB/s). On by default; settings files always store it, so existing docks keep their choice.
+    /// </summary>
+    public bool NetworkBits { get; set; } = true;
 
     public List<DockItem> Items { get; set; } = new();
 
