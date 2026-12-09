@@ -269,7 +269,12 @@ internal static class SensorServer
                             }
                             break;
                         case HardwareType.Memory:
-                            double m = temps.Max(s => s.Value!.Value);
+                            // Each DIMM's live reading is "DIMM #n". LHM also reports the sensor's configured
+                            // limits (e.g. "Thermal Sensor Critical High Limit", often 85 °C) and its resolution
+                            // as temperature sensors; those aren't readings.
+                            var live = temps.Where(s => s.Name.StartsWith("DIMM", StringComparison.OrdinalIgnoreCase)).ToList();
+                            if (live.Count == 0) break;
+                            double m = live.Max(s => s.Value!.Value);
                             mem = double.IsNaN(mem) ? m : Math.Max(mem, m);
                             break;
                     }

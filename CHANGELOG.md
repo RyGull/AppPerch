@@ -3,6 +3,11 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [0.8.3] - 2026-12-09
+
+### Fixed
+- **Memory temperature showed the DIMM's limit instead of its temperature** (e.g. 85 °C on DDR5 running at 49 °C). Besides each module's live reading, the sensor library reports the temperature sensor's configured limits as temperatures, and WinDock took the highest value. It now uses only the live reading. Update the sensor service when Settings → Widgets offers it (the installer does it for you).
+
 ## [0.8.2] - 2026-12-09
 
 ### Fixed
