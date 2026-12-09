@@ -481,8 +481,7 @@ public sealed partial class DockWindow
     }
 
     /// <summary>
-    /// Shared by the OLE drop (normal rights) and WM_DROPFILES (admin mode) paths: open the files with
-    /// <paramref name="openWith"/>, or pin them at <paramref name="index"/>.
+    /// Open the dropped files with <paramref name="openWith"/>, or pin them at <paramref name="index"/>.
     /// </summary>
     private void HandleDroppedItems(List<ShellDropItem> dropped, DockEntry? openWith, int index)
     {
@@ -529,56 +528,6 @@ public sealed partial class DockWindow
             if (u > en.CurStart + en.CurLength / 2) index++;
         }
         return (openWith, index);
-    }
-
-    // ---------------------------------------------------------------- admin mode: legacy file drop
-
-    /// <summary>
-    /// Windows blocks OLE drag-and-drop from Explorer (normal rights) into an elevated window. The older
-    /// WM_DROPFILES mechanism still works if the window accepts files and its message filter lets
-    /// WM_DROPFILES, WM_COPYDATA and WM_COPYGLOBALDATA through. The OLE target is revoked so Explorer
-    /// falls back to it. There's no drag-over feedback this way: the item lands where it's released.
-    /// </summary>
-    private void EnableElevatedFileDrop()
-    {
-        if (!Elevation.IsElevated || _hwnd == IntPtr.Zero) return;
-        foreach (var msg in new[] { NativeMethods.WM_DROPFILES, NativeMethods.WM_COPYDATA, NativeMethods.WM_COPYGLOBALDATA })
-            NativeMethods.ChangeWindowMessageFilterEx(_hwnd, msg, NativeMethods.MSGFLT_ALLOW, IntPtr.Zero);
-        _surface.AllowDrop = false;
-        NativeMethods.RevokeDragDrop(_hwnd);
-        NativeMethods.DragAcceptFiles(_hwnd, true);
-    }
-
-    private void OnWmDropFiles(IntPtr hDrop)
-    {
-        try
-        {
-            uint count = NativeMethods.DragQueryFile(hDrop, 0xFFFFFFFF, null, 0);
-            var dropped = new List<ShellDropItem>();
-            for (uint i = 0; i < count; i++)
-            {
-                uint len = NativeMethods.DragQueryFile(hDrop, i, null, 0);
-                var sb = new System.Text.StringBuilder((int)len + 1);
-                NativeMethods.DragQueryFile(hDrop, i, sb, (uint)sb.Capacity);
-                var f = sb.ToString();
-                // WM_DROPFILES is let through from normal-rights processes, so any of them can send one: only take real paths.
-                if (f.IndexOf('"') >= 0 || !(File.Exists(f) || Directory.Exists(f))) continue;
-                dropped.Add(new ShellDropItem(f, Path.GetFileNameWithoutExtension(f.TrimEnd('\\')), true));
-            }
-            NativeMethods.DragQueryPoint(hDrop, out var pt);
-            NativeMethods.ClientToScreen(_hwnd, ref pt);
-            var (u, _) = ScreenToUV(pt.X, pt.Y);
-            var (openWith, index) = DropTargetAt(u, hasFiles: true);
-            HandleDroppedItems(dropped, openWith, index);
-        }
-        catch (Exception ex)
-        {
-            Log.Write("File drop failed: " + ex.Message);
-        }
-        finally
-        {
-            NativeMethods.DragFinish(hDrop);
-        }
     }
 
     private void EndExternalDrag()

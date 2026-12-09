@@ -304,33 +304,6 @@ public static class NativeMethods
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     public static extern int SHDefExtractIcon(string pszIconFile, int iIndex, uint uFlags, out IntPtr phiconLarge, IntPtr phiconSmall, uint nIconSize);
 
-    // ---------- Legacy file drop (works into elevated windows when the message filter allows it) ----------
-    public const uint WM_DROPFILES = 0x0233;
-    public const uint WM_COPYDATA = 0x004A;
-    public const uint WM_COPYGLOBALDATA = 0x0049;
-    public const uint MSGFLT_ALLOW = 1;
-
-    [DllImport("shell32.dll")]
-    public static extern void DragAcceptFiles(IntPtr hwnd, bool accept);
-
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    public static extern uint DragQueryFile(IntPtr hDrop, uint iFile, StringBuilder? lpszFile, uint cch);
-
-    [DllImport("shell32.dll")]
-    public static extern bool DragQueryPoint(IntPtr hDrop, out POINT lppt);
-
-    [DllImport("shell32.dll")]
-    public static extern void DragFinish(IntPtr hDrop);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern bool ChangeWindowMessageFilterEx(IntPtr hwnd, uint message, uint action, IntPtr pChangeFilterStruct);
-
-    [DllImport("ole32.dll")]
-    public static extern int RevokeDragDrop(IntPtr hwnd);
-
-    [DllImport("user32.dll")]
-    public static extern bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);
-
     // ---------- DWM thumbnails (live window previews) ----------
     public const int DWM_TNP_RECTDESTINATION = 0x1;
     public const int DWM_TNP_RECTSOURCE = 0x2;

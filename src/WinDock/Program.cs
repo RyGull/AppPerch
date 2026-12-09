@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 using WinDock.Services;
@@ -15,8 +14,13 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        // A relaunch (elevated / un-elevated switch, or the admin logon task) waits for the old instance to exit.
-        bool relaunch = args.Contains(Elevation.RelaunchArg, StringComparer.OrdinalIgnoreCase);
+        // Elevated helper mode (one UAC prompt from Settings or the installer): install the sensor service.
+        if (args.Contains(SensorService.InstallArg, StringComparer.OrdinalIgnoreCase))
+            return SensorService.InstallElevated();
+
+        // The dock never runs elevated: clean up the old admin mode and restart with normal rights.
+        if (Elevation.CanDropElevation)
+            return Elevation.LeaveElevation(() => Mutex.TryOpenExisting(MutexName, out var m) && Dispose(m));
 
         Mutex mutex;
         bool first;
@@ -26,30 +30,13 @@ public static class Program
         }
         catch (UnauthorizedAccessException)
         {
-            // Created by an elevated instance, which only lets normal-rights processes wait on it and signal it.
-            if (!relaunch)
-            {
-                SignalRunningInstance();
-                return 0;
-            }
-            // Leaving admin mode: wait for the elevated instance to exit, then own its mutex.
-            if (!Mutex.TryOpenExisting(MutexName, out var existing))
-            {
-                SignalRunningInstance();
-                return 0;
-            }
-            mutex = existing;
-            try { first = mutex.WaitOne(TimeSpan.FromSeconds(15)); }
-            catch (AbandonedMutexException) { first = true; }
+            // Held by an elevated WinDock from before 0.7 that's still running.
+            SignalRunningInstance();
+            return 0;
         }
 
         using (mutex)
         {
-            if (!first && relaunch)
-            {
-                try { first = mutex.WaitOne(TimeSpan.FromSeconds(15)); }
-                catch (AbandonedMutexException) { first = true; }
-            }
             if (!first)
             {
                 SignalRunningInstance();
@@ -57,12 +44,6 @@ public static class Program
             }
 
             using var activate = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateEventName);
-            if (Elevation.IsElevated)
-            {
-                // Let normal-rights launches (e.g. the Run key at sign-in) see this instance and open its settings.
-                Elevation.AllowMediumIntegrityAccess(mutex.SafeWaitHandle);
-                Elevation.AllowMediumIntegrityAccess(activate.SafeWaitHandle);
-            }
 
             var app = new App();
             app.DispatcherUnhandledException += (_, e) =>
@@ -84,6 +65,12 @@ public static class Program
             try { mutex.ReleaseMutex(); } catch (ApplicationException) { }
             return code;
         }
+    }
+
+    private static bool Dispose(IDisposable d)
+    {
+        d.Dispose();
+        return true;
     }
 
     private static void SignalRunningInstance()

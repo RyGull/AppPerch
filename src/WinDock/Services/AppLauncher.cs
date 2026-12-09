@@ -41,15 +41,6 @@ public static class AppLauncher
                 psi.Verb = string.Empty;
             }
 
-            // From an elevated dock, start apps with the user's normal rights unless admin was asked for.
-            // If that isn't possible (Explorer not running), don't start it at all: never with admin rights by accident.
-            if (Elevation.IsElevated && psi.Verb != "runas")
-            {
-                if (Elevation.ShellExecuteUnelevated(psi.FileName, psi.Arguments, psi.WorkingDirectory)) return true;
-                ShowUnelevatedFailure(item.DisplayName);
-                return false;
-            }
-
             Process.Start(psi)?.Dispose();
             return true;
         }
@@ -79,23 +70,10 @@ public static class AppLauncher
         Launch(item, extraArgs: quoted);
     }
 
-    private static void ShowUnelevatedFailure(string what)
-    {
-        Log.Write($"Not started: '{what}' (couldn't start it with normal rights, and WinDock won't start it as administrator).");
-        MessageBox.Show($"Couldn't start \"{what}\" with normal rights (Windows Explorer isn't available).\n\n" +
-                        "WinDock is running as administrator and won't start it with administrator rights instead. Try again once the desktop is back.",
-            "WinDock", MessageBoxButton.OK, MessageBoxImage.Warning);
-    }
-
     public static void Open(string path)
     {
         try
         {
-            if (Elevation.IsElevated)
-            {
-                if (!Elevation.ShellExecuteUnelevated(path, null, null)) ShowUnelevatedFailure(path);
-                return;
-            }
             Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true })?.Dispose();
         }
         catch (Exception ex)
@@ -112,11 +90,6 @@ public static class AppLauncher
         {
             string args = File.Exists(p) ? $"/select,\"{p}\"" : Directory.Exists(p) ? $"\"{p}\"" : "";
             if (args.Length == 0) return;
-            if (Elevation.IsElevated)
-            {
-                if (!Elevation.ShellExecuteUnelevated("explorer.exe", args, null)) ShowUnelevatedFailure(p);
-                return;
-            }
             Process.Start("explorer.exe", args)?.Dispose();
         }
         catch (Exception ex)

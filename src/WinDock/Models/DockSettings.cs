@@ -52,8 +52,6 @@ public sealed class DockSettings
     /// <summary>How long the cursor must rest on the dock before it's brought to the front.</summary>
     public int RaiseDelayMs { get; set; } = 500;
     public RaiseTrigger RaiseTrigger { get; set; } = RaiseTrigger.ScreenEdge;
-    /// <summary>Run the dock elevated (needed for CPU/memory temperature sensors). Apps are still launched with normal rights.</summary>
-    public bool RunAsAdmin { get; set; }
 
     // Behaviour
     public AutoHideMode AutoHide { get; set; } = AutoHideMode.Never;

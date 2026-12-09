@@ -50,13 +50,16 @@ Right-click the dock or the tray icon for options. Settings live in `%APPDATA%\W
 
 Builds are not code-signed, so SmartScreen will warn on first run (More info → Run anyway).
 
-## Temperatures & admin mode
+## Temperatures
 
-CPU and memory temperatures need two things:
-1. **Run WinDock as administrator** (Settings → Widgets). Start-at-sign-in then uses a scheduled task, so there's no UAC prompt each time. Apps you launch still get normal rights.
-2. **The PawnIO driver.** The installer can add it, or use Settings → Widgets → *Install PawnIO sensor driver*. Both use `winget install namazso.PawnIO`.
+Reading temperatures needs administrator rights, but WinDock itself always runs with your normal rights. Temperatures come from a small **sensor service** instead:
 
-GPU temperature needs admin mode but not PawnIO. In admin mode, dragging files and shortcuts in from Explorer still works but without the drop marker, and virtual items like This PC must be added from the right-click menu.
+1. **The sensor service** (`WinDockSensors.exe`). The installer adds it, or use Settings → Widgets → *Install sensor service*. It's copied to `C:\Program Files\WinDock` and started with Windows as SYSTEM by the scheduled task *WinDock Sensors*. It only serves readings: the dock reads them from a pipe that other programs can't write to. Installing, updating and removing it each ask for administrator permission once. It's embedded in `WinDock.exe`, so the portable exe can install it too.
+2. **The PawnIO driver**, for CPU and memory temperatures. The installer can add it, or use Settings → Widgets → *Install PawnIO sensor driver*. Both use `winget install namazso.PawnIO`.
+
+GPU temperature needs the sensor service but not PawnIO. After updating WinDock, Settings → Widgets offers *Update sensor service* when the installed service is from another version.
+
+The administrator mode of WinDock 0.2–0.6 is gone. Its logon task started WinDock elevated with no prompt from a folder any program running as you could write to. WinDock 0.7 removes that task (the installer does it right away; otherwise the dock does it the next time the task runs) and keeps start-at-sign-in through the normal Run key.
 
 ## Usage
 

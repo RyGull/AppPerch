@@ -166,7 +166,7 @@ public static class WidgetRenderer
                         lines.Add($"{a.Name}  {(a.Disabled ? "disabled" : a.Connected ? "connected" : "enabled, not connected")}");
                     if (!item.KillSwitchWifi && s.Adapters.Any(a => a.IsWifi)) lines.Add("Wi-Fi not included (right-click to include)");
                 }
-                if (!Elevation.IsElevated) lines.Add("Each toggle asks for administrator permission");
+                lines.Add("Each toggle asks for administrator permission");
                 return string.Join("\n", lines);
             }
             case WidgetKind.Network:
@@ -180,7 +180,9 @@ public static class WidgetRenderer
 
     private static string TempReason(WidgetState s) => s.SensorStatus switch
     {
-        SensorStatus.NeedsAdmin or SensorStatus.Off when !Elevation.IsElevated => " (needs admin mode)",
+        SensorStatus.NotInstalled => " (needs sensor service)",
+        SensorStatus.NotRunning => " (sensor service not running)",
+        SensorStatus.Outdated => " (update sensor service)",
         SensorStatus.DriverMissing => " (needs PawnIO driver)",
         SensorStatus.Starting => " (starting…)",
         _ => "",
@@ -228,10 +230,12 @@ public static class WidgetRenderer
         if (!double.IsNaN(c)) return $"{what} temperature {FormatTemp(c, s.Fahrenheit)}" + (name != null ? $" ({name})" : "");
         return $"{what} temperature unavailable – " + s.SensorStatus switch
         {
-            SensorStatus.NeedsAdmin => "turn on Settings → Widgets → Run WinDock as administrator",
+            SensorStatus.NotInstalled => "install the sensor service (Settings → Widgets)",
+            SensorStatus.NotRunning => "the sensor service isn't running",
+            SensorStatus.Outdated => "update the sensor service (Settings → Widgets)",
             SensorStatus.DriverMissing => "install the PawnIO sensor driver (Settings → Widgets)",
             SensorStatus.Starting => "sensors are starting",
-            SensorStatus.Failed => "sensors failed to start (see the log)",
+            SensorStatus.Failed => "sensors failed to start (see Settings → Widgets)",
             _ => what == "Memory" ? "no DIMM temperature sensor found (most DDR4 modules have none)" : "no sensor found",
         };
     }

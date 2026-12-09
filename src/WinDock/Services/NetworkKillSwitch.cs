@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Management;
 using System.Threading.Tasks;
@@ -14,8 +15,7 @@ public sealed record NetAdapter(string Name, string Description, bool IsWifi, bo
 /// <summary>
 /// Network kill switch: disables physical Ethernet (optionally Wi-Fi) adapters and restores exactly the
 /// ones it disabled. Adapters are read from WMI (root\StandardCimv2 MSFT_NetAdapter), which also lists
-/// disabled adapters and doesn't need admin rights. Switching uses netsh, which does: run directly when
-/// WinDock is elevated, otherwise through one UAC prompt per toggle.
+/// disabled adapters and doesn't need admin rights. Switching uses netsh, which does: one UAC prompt per toggle.
 /// </summary>
 public static class NetworkKillSwitch
 {
@@ -86,17 +86,22 @@ public static class NetworkKillSwitch
         if (valid.Count == 0) return (true, valid);
 
         string state = enable ? "enabled" : "disabled";
-        // netsh keywords aren't localized; adapter names are quoted (they often contain spaces).
-        string commands = string.Join(" & ", valid.Select(n => $"netsh interface set interface name=\"{n}\" admin={state}"));
+        // netsh keywords aren't localized; adapter names are quoted (they often contain spaces). Full paths,
+        // so nothing in the current folder or PATH is picked up by the elevated cmd.exe; /d skips the
+        // user's AutoRun command.
+        string sys = Environment.SystemDirectory;
+        string netsh = Path.Combine(sys, "netsh.exe");
+        string commands = string.Join(" & ", valid.Select(n => $"\"{netsh}\" interface set interface name=\"{n}\" admin={state}"));
         try
         {
-            var psi = new ProcessStartInfo("cmd.exe", "/c " + commands)
+            var psi = new ProcessStartInfo(Path.Combine(sys, "cmd.exe"), "/d /s /c \"" + commands + "\"")
             {
+                Verb = "runas", // one UAC prompt for the whole batch
+                WorkingDirectory = sys,
                 UseShellExecute = true,
                 WindowStyle = ProcessWindowStyle.Hidden,
                 CreateNoWindow = true,
             };
-            if (!Elevation.IsElevated) psi.Verb = "runas"; // one UAC prompt for the whole batch
             using var p = Process.Start(psi);
             if (p == null) return (false, valid);
             await p.WaitForExitAsync();

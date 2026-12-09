@@ -3,6 +3,25 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [0.7.0] - 2026-12-09
+
+### Security
+- **WinDock no longer runs as administrator. The "Run WinDock as administrator" option is gone.** Its logon task started WinDock elevated with no UAC prompt, but WinDock lives in a folder any program running as you can write to (`%LOCALAPPDATA%\Programs\WinDock`, or wherever the portable exe is). So any program could swap the exe, or set a .NET environment variable, and get administrator rights through that task without a prompt.
+  - The task is removed: the installer deletes it during the update (one UAC prompt), and otherwise WinDock deletes it the next time it runs. Start-at-sign-in moves back to the normal Run key.
+  - If WinDock is started as administrator anyway, it restarts itself with normal rights.
+- Programs started elevated (the kill switch's `cmd.exe` and `netsh`, the uninstall steps) are started by full System32 path, with `cmd /d` so the user's cmd AutoRun command doesn't run elevated. Scheduled tasks are registered through the Task Scheduler API instead of a temporary XML file.
+
+### Changed
+- **Temperatures now come from a separate sensor service.** `WinDockSensors.exe` is a small program that runs as SYSTEM from `C:\Program Files\WinDock`, started at boot by the scheduled task *WinDock Sensors*. It reads the sensors with LibreHardwareMonitor and serves the readings on a pipe the dock can only read from. The dock checks that the pipe is owned by SYSTEM before trusting it, and the service never reads anything a client sends.
+  - Install it from **Settings → Widgets → Install sensor service** (one UAC prompt), or with the installer's *Temperature sensors* option, which also installs the PawnIO driver as before. It's embedded in `WinDock.exe`, so the portable exe can install it too. Settings shows *Update sensor service* when the installed one is from another WinDock version, and *Remove sensor service* removes it. The uninstaller removes it as well.
+  - The service only polls the hardware while a dock is connected. After installing PawnIO, it picks the driver up within about 20 seconds; there's no need to restart anything.
+- **Network kill switch:** every toggle now asks for administrator permission, as it did without admin mode before.
+- Dragging files and shortcuts in from Explorer always has the drop-position marker now, and virtual items such as This PC can be dropped again. The admin-mode drop workaround is gone.
+- The download is larger (the self-contained exe is about 110 MB, up from 72 MB) because it carries the self-contained sensor service.
+
+### Known limits
+- GPU temperatures are read from session 0 now (the service runs as SYSTEM). This hasn't been tested with every GPU vendor library yet.
+
 ## [0.6.3] - 2026-12-09
 
 ### Security

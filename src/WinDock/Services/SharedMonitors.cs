@@ -5,7 +5,7 @@ namespace WinDock.Services;
 
 /// <summary>
 /// GPU, temperature and network monitors shared by every dock. Each dock reports what it needs; a monitor
-/// runs while at least one dock needs it. Two docks must not open LibreHardwareMonitor / PawnIO twice,
+/// runs while at least one dock needs it. Two docks share one connection to the sensor service,
 /// and one dock removing its widget must not stop a monitor another dock still shows.
 /// </summary>
 public static class SharedMonitors
@@ -13,7 +13,7 @@ public static class SharedMonitors
     private static readonly Dictionary<object, (bool gpu, bool temps, bool net)> Wants = new();
 
     public static GpuMonitor Gpu { get; } = new();
-    public static HardwareSensors Sensors { get; } = new();
+    public static SensorClient Sensors { get; } = new();
     public static NetworkMonitor Network { get; } = new();
 
     public static void Update(object owner, bool gpu, bool temps, bool net)

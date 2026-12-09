@@ -389,10 +389,10 @@ public sealed partial class DockWindow
 
     private readonly WidgetState _widgetState = new();
     private static GpuMonitor _gpu => SharedMonitors.Gpu;
-    private static HardwareSensors _sensors => SharedMonitors.Sensors;
+    private static SensorClient _sensors => SharedMonitors.Sensors;
     private static NetworkMonitor _net => SharedMonitors.Network;
 
-    public HardwareSensors Sensors => _sensors;
+    public SensorClient Sensors => _sensors;
     private int _widgetTick;
 
     private void UpdateWidgets()
@@ -404,9 +404,9 @@ public sealed partial class DockWindow
             if (e.Item.Kind != DockItemKind.Widget) continue;
             switch (e.Item.Widget)
             {
-                case WidgetKind.Cpu: needCpu = true; needTemps |= Elevation.IsElevated; break;
-                case WidgetKind.Gpu: needGpu = true; needTemps |= Elevation.IsElevated; break;
-                case WidgetKind.Memory: needMem = true; needTemps |= Elevation.IsElevated; break;
+                case WidgetKind.Cpu: needCpu = true; needTemps |= SensorService.IsInstalled; break;
+                case WidgetKind.Gpu: needGpu = true; needTemps |= SensorService.IsInstalled; break;
+                case WidgetKind.Memory: needMem = true; needTemps |= SensorService.IsInstalled; break;
                 case WidgetKind.CpuCombo: needCpu = true; needTemps = true; break;
                 case WidgetKind.GpuCombo: needGpu = true; needTemps = true; break;
                 case WidgetKind.MemoryCombo: needMem = true; needTemps = true; break;

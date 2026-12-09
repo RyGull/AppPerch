@@ -18,7 +18,7 @@ public sealed class App : Application
     private readonly Dictionary<DockWindow, SettingsWindow> _settingsWindows = new();
     private Forms.NotifyIcon? _tray;
 
-    /// <summary>The main dock's settings, which also hold the app-wide options (start at sign-in, admin mode).</summary>
+    /// <summary>The main dock's settings, which also hold the app-wide options (start at sign-in).</summary>
     public DockSettings Settings { get; private set; } = new();
 
     public IReadOnlyList<DockWindow> Docks => _docks;
@@ -41,21 +41,8 @@ public sealed class App : Application
 
         Settings = DockSettings.Load();
 
-        // "Run as administrator": hand over to an elevated instance (the logon task avoids a UAC prompt).
-        if (Settings.RunAsAdmin && !Elevation.IsElevated)
-        {
-            if ((Elevation.AdminTaskExists() && Elevation.RunAdminTask()) || Elevation.RelaunchElevated())
-            {
-                Shutdown();
-                return;
-            }
-            Log.Write("Elevation declined; running with normal rights.");
-        }
-
-        // Start-at-sign-in is the Run key (normal) or the admin logon task (elevated). Those are the source
-        // of truth because the installer writes the Run key; keep the setting in sync with them.
+        // Start-at-sign-in is the Run key. That's the source of truth because the installer writes it.
         Settings.StartWithWindows = StartupService.IsEnabled();
-        StartupService.Apply(Settings.StartWithWindows, Settings.RunAsAdmin);
 
         OpenDock(Settings);
         foreach (var extra in DockSettings.LoadExtraDocks()) OpenDock(extra);
@@ -189,30 +176,7 @@ public sealed class App : Application
         menu.Items.Add("Exit", null, (_, _) => Shutdown());
     }
 
-    // ---------------------------------------------------------------- admin mode / settings
-
-    /// <summary>Turns admin mode on/off and restarts WinDock at the right integrity level.</summary>
-    public void SetRunAsAdmin(bool enabled)
-    {
-        if (enabled == Settings.RunAsAdmin && enabled == Elevation.IsElevated) return;
-        Settings.RunAsAdmin = enabled;
-        Settings.Save();
-        if (enabled && !Elevation.IsElevated)
-        {
-            if (Elevation.RelaunchElevated()) Shutdown();
-            else
-            {
-                Settings.RunAsAdmin = false; // UAC cancelled
-                Settings.Save();
-                MessageBox.Show("WinDock is still running with normal rights because the administrator prompt was cancelled.", "WinDock");
-            }
-        }
-        else if (!enabled && Elevation.IsElevated)
-        {
-            StartupService.Apply(Settings.StartWithWindows, runAsAdmin: false); // swap the logon task for the Run key while we can
-            if (Elevation.RelaunchUnelevated()) Shutdown();
-        }
-    }
+    // ---------------------------------------------------------------- settings
 
     /// <summary>Opens the settings window for a dock (the main dock by default).</summary>
     public void ShowSettings(DockWindow? dock = null, string? selectItemId = null, string? tab = null)
@@ -244,7 +208,6 @@ public sealed class App : Application
         {
             // App-wide options stay as they are.
             s.StartWithWindows = Settings.StartWithWindows;
-            s.RunAsAdmin = Settings.RunAsAdmin;
             Settings = s;
         }
         s.Save();

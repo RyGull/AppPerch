@@ -4,19 +4,19 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
-using System.Text;
+using WinDock.Sensors;
 
 namespace WinDock.Services;
 
 /// <summary>
-/// "Run WinDock as administrator" support: elevation checks, relaunching elevated, a logon task so an
-/// elevated dock starts at sign-in without a UAC prompt, and launching apps *un*-elevated from an
-/// elevated dock (so programs don't inherit admin rights).
+/// WinDock always runs with normal rights; temperatures come from the separate sensor service. This class
+/// handles the cases where WinDock is started elevated anyway (the logon task of the old administrator
+/// mode, or "Run as administrator" by hand): it removes that task and restarts WinDock with normal rights.
 /// </summary>
 public static class Elevation
 {
-    public const string RelaunchArg = "--relaunch";
-    public const string AdminTaskName = "WinDock (Administrator)";
+    /// <summary>The logon task of the administrator mode in WinDock 0.2 to 0.6.</summary>
+    public const string LegacyAdminTaskName = "WinDock (Administrator)";
 
     private static bool? _elevated;
 
@@ -31,140 +31,72 @@ public static class Elevation
         }
     }
 
-    /// <summary>Starts WinDock elevated (UAC prompt). Returns false if the user cancelled.</summary>
-    public static bool RelaunchElevated()
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo(Environment.ProcessPath!, RelaunchArg) { UseShellExecute = true, Verb = "runas" })?.Dispose();
-            return true;
-        }
-        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
-        {
-            return false; // UAC cancelled
-        }
-        catch (Exception ex)
-        {
-            Log.Write("Elevated relaunch failed: " + ex.Message);
-            return false;
-        }
-    }
-
-    /// <summary>Starts WinDock with the user's normal (non-admin) rights from an elevated instance.</summary>
-    public static bool RelaunchUnelevated() =>
-        ShellExecuteUnelevated(Environment.ProcessPath!, RelaunchArg, Path.GetDirectoryName(Environment.ProcessPath!) ?? "");
-
     /// <summary>
-    /// Objects created by an elevated process get a High integrity label, which stops normal-rights
-    /// processes from writing to them (no-write-up). Relabel to Medium and let interactive users wait on
-    /// and signal them (SYNCHRONIZE | MUTANT_QUERY_STATE | EVENT_MODIFY_STATE), nothing more: no
-    /// WRITE_DAC, WRITE_OWNER or DELETE.
+    /// Elevated with UAC's split token, so a normal-rights version of this user exists to restart as.
+    /// False when UAC is off or for the built-in Administrator account: there is no lower token, and
+    /// restarting through Explorer would only come back elevated.
     /// </summary>
-    public static void AllowMediumIntegrityAccess(SafeHandle handle)
+    public static bool CanDropElevation
     {
-        const string sddl = "D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x100003;;;IU)S:(ML;;NW;;;ME)";
-        const uint DACL_SECURITY_INFORMATION = 0x4, LABEL_SECURITY_INFORMATION = 0x10;
-        if (!ConvertStringSecurityDescriptorToSecurityDescriptor(sddl, 1, out IntPtr sd, out _)) return;
-        try
+        get
         {
-            if (!SetKernelObjectSecurity(handle, DACL_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION, sd))
-                Log.Write("Couldn't relabel sync object: error " + Marshal.GetLastWin32Error());
-        }
-        finally
-        {
-            LocalFree(sd);
+            using var id = WindowsIdentity.GetCurrent();
+            const int TokenElevationType = 18, TokenElevationTypeFull = 2;
+            return GetTokenInformation(id.Token, TokenElevationType, out int type, sizeof(int), out _) && type == TokenElevationTypeFull;
         }
     }
-
-    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool ConvertStringSecurityDescriptorToSecurityDescriptor(string sddl, uint revision, out IntPtr sd, out uint size);
 
     [DllImport("advapi32.dll", SetLastError = true)]
-    private static extern bool SetKernelObjectSecurity(SafeHandle handle, uint securityInformation, IntPtr sd);
+    private static extern bool GetTokenInformation(IntPtr token, int infoClass, out int info, int length, out int returnLength);
 
-    [DllImport("kernel32.dll")]
-    private static extern IntPtr LocalFree(IntPtr mem);
-
-    // ------------------------------------------------------------------ logon task
-
-    public static bool AdminTaskExists() => RunSchtasks($"/Query /TN \"{AdminTaskName}\"") == 0;
-
-    /// <summary>Starts the elevated logon task (no UAC prompt: the task's security descriptor lets this user run it).</summary>
-    public static bool RunAdminTask() => RunSchtasks($"/Run /TN \"{AdminTaskName}\"") == 0;
-
-    /// <summary>Registers the logon task that starts WinDock elevated. Must be called from an elevated process.</summary>
-    public static bool CreateAdminTask()
+    /// <summary>
+    /// Load DLLs only from System32 from here on. Called first thing in an elevated WinDock, whose own
+    /// folder is writable by the user.
+    /// </summary>
+    public static void RestrictDllSearch()
     {
-        if (!IsElevated) return false;
-        using var id = WindowsIdentity.GetCurrent();
-        string sid = id.User!.Value;
+        const uint LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x800;
+        SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetDefaultDllDirectories(uint flags);
+
+    /// <summary>
+    /// Deletes the old administrator-mode logon task. It started this user-writable exe elevated without
+    /// a prompt, which any program running as the user could abuse. Needs administrator rights.
+    /// Returns true if a task was there.
+    /// </summary>
+    public static bool DeleteLegacyAdminTask()
+    {
+        if (!TaskSchedulerCom.Exists(LegacyAdminTaskName)) return false;
+        if (TaskSchedulerCom.Delete(LegacyAdminTaskName)) Log.Write("Removed the old administrator-mode logon task.");
+        else Log.Write("Couldn't remove the old administrator-mode logon task.");
+        return true;
+    }
+
+    /// <summary>
+    /// WinDock was started elevated: remove the old admin task (keeping start-at-sign-in through the Run
+    /// key instead), then start WinDock again with normal rights through Explorer. Explorer may still be
+    /// starting when the logon task fires, so keep trying for a while. Never carries on elevated.
+    /// </summary>
+    public static int LeaveElevation(Func<bool> anotherInstanceRunning)
+    {
+        RestrictDllSearch();
+        if (DeleteLegacyAdminTask()) StartupService.SetRunKey(true);
+        if (anotherInstanceRunning()) return 0;
+
         string exe = Environment.ProcessPath!;
-        string xml = $"""
-            <?xml version="1.0" encoding="UTF-16"?>
-            <Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-              <RegistrationInfo>
-                <Description>Starts WinDock with administrator rights at sign-in (enables hardware temperature sensors).</Description>
-                <SecurityDescriptor>D:(A;;FA;;;BA)(A;;FA;;;SY)(A;;GRGX;;;{sid})</SecurityDescriptor>
-              </RegistrationInfo>
-              <Triggers>
-                <LogonTrigger><Enabled>true</Enabled><UserId>{sid}</UserId><Delay>PT3S</Delay></LogonTrigger>
-              </Triggers>
-              <Principals>
-                <Principal id="Author"><UserId>{sid}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal>
-              </Principals>
-              <Settings>
-                <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
-                <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
-                <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-                <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-                <Priority>5</Priority>
-                <AllowHardTerminate>true</AllowHardTerminate>
-                <StartWhenAvailable>false</StartWhenAvailable>
-              </Settings>
-              <Actions Context="Author">
-                <Exec><Command>{System.Security.SecurityElement.Escape(exe)}</Command><Arguments>{RelaunchArg}</Arguments></Exec>
-              </Actions>
-            </Task>
-            """;
-        string tmp = Path.Combine(Path.GetTempPath(), "windock-admin-task.xml");
-        try
+        for (int i = 0; i < 30; i++)
         {
-            File.WriteAllText(tmp, xml, Encoding.Unicode);
-            return RunSchtasks($"/Create /XML \"{tmp}\" /TN \"{AdminTaskName}\" /F") == 0;
+            if (ShellExecuteUnelevated(exe, null, Path.GetDirectoryName(exe))) return 0;
+            System.Threading.Thread.Sleep(1000);
         }
-        finally
-        {
-            try { File.Delete(tmp); } catch { }
-        }
-    }
-
-    public static void DeleteAdminTask()
-    {
-        if (IsElevated && AdminTaskExists()) RunSchtasks($"/Delete /TN \"{AdminTaskName}\" /F");
-    }
-
-    private static int RunSchtasks(string args)
-    {
-        try
-        {
-            using var p = Process.Start(new ProcessStartInfo("schtasks.exe", args)
-            {
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            });
-            if (p == null) return -1;
-            p.StandardOutput.ReadToEnd();
-            p.StandardError.ReadToEnd();
-            p.WaitForExit(15000);
-            return p.HasExited ? p.ExitCode : -1;
-        }
-        catch (Exception ex)
-        {
-            Log.Write("schtasks failed: " + ex.Message);
-            return -1;
-        }
+        System.Windows.Forms.MessageBox.Show(
+            "WinDock doesn't run as administrator. Start it normally (not with \"Run as administrator\").\n\n" +
+            "For temperatures, install the sensor service from Settings → Widgets.",
+            "WinDock", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Information);
+        return 1;
     }
 
     // ------------------------------------------------------------------ un-elevated launching

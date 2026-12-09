@@ -239,7 +239,7 @@ public sealed class SettingsWindow : Window
             {
                 App.Instance.Settings.StartWithWindows = v;
                 App.Instance.Settings.Save();
-                StartupService.Apply(v, App.Instance.Settings.RunAsAdmin);
+                StartupService.Apply(v);
             }),
             Header("Position"),
             Row("Monitor", monitors),
@@ -263,7 +263,7 @@ public sealed class SettingsWindow : Window
             Note("How long the cursor has to rest on the dock before it comes to the front. Moving off the dock resets it."),
             Header("Docks"),
             Note(_s.IsPrimary
-                ? "This is the main dock. It also holds the app-wide options (start at sign-in, administrator mode)."
+                ? "This is the main dock. It also holds the app-wide options (start at sign-in)."
                 : "This is an extra dock with its own items and settings."),
             Buttons(
                 Btn("New dock", () => App.Instance.AddDock(null, _s.MonitorIndex)),
@@ -597,25 +597,15 @@ public sealed class SettingsWindow : Window
     // ---------------------------------------------------------------- Widgets / sensors
 
     private TextBlock? _sensorStatus;
-    private Button? _installDriver;
+    private Button? _installService, _removeService, _installDriver;
+    private bool _sensorBusy;
 
     private UIElement BuildWidgets()
     {
-        var admin = new CheckBox
-        {
-            Content = "Run WinDock as administrator",
-            IsChecked = App.Instance.Settings.RunAsAdmin,
-            Margin = new Thickness(0, 5, 0, 5),
-        };
-        admin.Click += (_, _) => App.Instance.SetRunAsAdmin(admin.IsChecked == true);
-
         _sensorStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) };
+        _installService = Btn("Install sensor service…", InstallService);
+        _removeService = Btn("Remove sensor service…", RemoveService);
         _installDriver = Btn("Install PawnIO sensor driver…", InstallDriver);
-        var restart = Btn("Restart sensors", () =>
-        {
-            _dock.Sensors.Restart();
-            Dispatcher.BeginInvoke(UpdateSensorStatus, DispatcherPriority.Background);
-        });
         UpdateSensorStatus();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         timer.Tick += (_, _) => UpdateSensorStatus();
@@ -623,19 +613,15 @@ public sealed class SettingsWindow : Window
         Closed += (_, _) => timer.Stop();
 
         return Page(
-            Header("Administrator mode"),
-            new TextBlock { Text = Elevation.IsElevated ? "WinDock is running as administrator." : "WinDock is running with normal rights.", Margin = new Thickness(0, 0, 0, 4) },
-            admin,
-            Note("Needed for CPU and memory temperatures. Apps you launch from the dock still start with normal rights " +
-                 "(unless the item is set to run as administrator). Dragging files and shortcuts in from Explorer still works, but " +
-                 "without the drop-position marker, and virtual items like This PC can't be dropped (use right-click → Dock → Add). " +
-                 "Start-at-sign-in uses a scheduled task, so there's no UAC prompt each time you sign in."),
             Header("Hardware sensors"),
             _sensorStatus,
-            Buttons(_installDriver, restart),
-            Note("CPU and memory temperatures come from LibreHardwareMonitor through the PawnIO driver, installed with winget " +
-                 "(package namazso.PawnIO). GPU temperature works as administrator even without PawnIO. Memory temperature needs " +
-                 "DIMMs with a temperature sensor (mostly DDR5); most DDR4 modules don't have one."),
+            Buttons(_installService, _removeService, _installDriver),
+            Note("CPU, GPU and memory temperatures need administrator rights to read, so they come from a small sensor " +
+                 "service (WinDockSensors.exe) installed in Program Files and started with Windows. WinDock itself always " +
+                 "runs with your normal rights. Installing, updating or removing the service asks for administrator permission once."),
+            Note("CPU and memory temperatures also need the PawnIO driver, installed with winget (package namazso.PawnIO). " +
+                 "GPU temperature works without it. Memory temperature needs DIMMs with a temperature sensor (mostly DDR5); " +
+                 "most DDR4 modules don't have one."),
             Header("Units"),
             Check("Show temperatures in °F", () => _s.TemperatureFahrenheit, v => _s.TemperatureFahrenheit = v),
             Check("Show network speed in bits per second (Mb/s)", () => _s.NetworkBits, v => _s.NetworkBits = v),
@@ -647,41 +633,101 @@ public sealed class SettingsWindow : Window
 
     private void UpdateSensorStatus()
     {
-        if (_sensorStatus == null || _installDriver == null) return;
-        bool pawn = HardwareSensors.IsPawnIoInstalled();
-        _installDriver.IsEnabled = !pawn;
+        if (_sensorStatus == null || _installService == null || _removeService == null || _installDriver == null) return;
+        var sensors = _dock.Sensors;
+        bool installed = SensorService.IsInstalled;
+        bool outdated = installed && (sensors.Status == SensorStatus.Outdated
+                                      || (sensors.HostVersion != null && sensors.HostVersion != App.VersionString));
+        _installService.Content = !installed ? "Install sensor service…" : outdated ? "Update sensor service…" : "Sensor service installed";
+        _installService.IsEnabled = !_sensorBusy && (!installed || outdated);
+        _removeService.IsEnabled = !_sensorBusy && installed;
+
+        bool pawn = SensorService.IsPawnIoInstalled();
+        _installDriver.IsEnabled = !_sensorBusy && !pawn;
         _installDriver.Content = pawn ? "PawnIO driver installed" : "Install PawnIO sensor driver…";
-        var st = _dock.Sensors.Status;
-        _sensorStatus.Text = st switch
+
+        string version = sensors.HostVersion != null ? $" (service {sensors.HostVersion})" : "";
+        _sensorStatus.Text = sensors.Status switch
         {
-            SensorStatus.Running => $"Sensors running. CPU {Fmt(_dock.Sensors.CpuTemp)}, GPU {Fmt(_dock.Sensors.GpuTemp)}, memory {Fmt(_dock.Sensors.MemoryTemp)}.",
-            SensorStatus.DriverMissing => $"Running without the PawnIO driver: GPU {Fmt(_dock.Sensors.GpuTemp)}; CPU and memory temperatures need PawnIO.",
-            SensorStatus.NeedsAdmin => "Temperature sensors need administrator mode (above).",
+            SensorStatus.Running => $"Sensors running{version}. CPU {Fmt(sensors.CpuTemp)}, GPU {Fmt(sensors.GpuTemp)}, memory {Fmt(sensors.MemoryTemp)}.",
+            SensorStatus.DriverMissing => $"Running without the PawnIO driver{version}: GPU {Fmt(sensors.GpuTemp)}; CPU and memory temperatures need PawnIO.",
+            SensorStatus.NotInstalled => "The sensor service isn't installed.",
+            SensorStatus.NotRunning => "The sensor service is installed but not running. WinDock tries to start it every 30 seconds.",
+            SensorStatus.Outdated => $"The sensor service{version} is from another WinDock version. Update it to see temperatures.",
             SensorStatus.Starting => "Sensors starting…",
-            SensorStatus.Failed => "Sensors failed to start: " + _dock.Sensors.Error,
-            _ => "Sensors are off. They start when a temperature widget is on the dock.",
+            SensorStatus.Failed => "Sensors failed: " + sensors.Error,
+            _ => installed
+                ? "Sensor service installed. Readings start when a temperature widget is on the dock."
+                : "The sensor service isn't installed.",
         };
+        if (outdated && sensors.Status != SensorStatus.Outdated)
+            _sensorStatus.Text += $" WinDock is {App.VersionString}: update the service to match.";
         string Fmt(double c) => Widgets.WidgetRenderer.FormatTemp(c, _s.TemperatureFahrenheit);
+    }
+
+    private async void InstallService()
+    {
+        _sensorBusy = true;
+        UpdateSensorStatus();
+        try
+        {
+            string? error = await SensorService.InstallAsync();
+            if (!string.IsNullOrEmpty(error))
+                MessageBox.Show(this, error, "WinDock", MessageBoxButton.OK, MessageBoxImage.Warning);
+            _dock.Sensors.Restart();
+        }
+        finally
+        {
+            _sensorBusy = false;
+            UpdateSensorStatus();
+        }
+    }
+
+    private async void RemoveService()
+    {
+        if (MessageBox.Show(this, "Remove the sensor service? Temperature widgets will show no readings until it's installed again.",
+                "WinDock", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        _sensorBusy = true;
+        UpdateSensorStatus();
+        try
+        {
+            string? error = await SensorService.UninstallAsync();
+            if (!string.IsNullOrEmpty(error))
+                MessageBox.Show(this, error, "WinDock", MessageBoxButton.OK, MessageBoxImage.Warning);
+            _dock.Sensors.Restart();
+        }
+        finally
+        {
+            _sensorBusy = false;
+            UpdateSensorStatus();
+        }
     }
 
     private async void InstallDriver()
     {
-        if (_installDriver != null) _installDriver.IsEnabled = false;
-        int? code = await HardwareSensors.InstallPawnIoAsync();
-        if (code == null)
-        {
-            MessageBox.Show(this,
-                "winget (App Installer) isn't available on this PC.\n\nInstall PawnIO from its official releases page " +
-                "(github.com/namazso/PawnIO.Setup/releases), then click Restart sensors.",
-                "WinDock", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-        else if (!HardwareSensors.IsPawnIoInstalled())
-        {
-            MessageBox.Show(this, $"PawnIO didn't install (winget exit code {code}). See the winget window for details.",
-                "WinDock", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-        _dock.Sensors.Restart();
+        _sensorBusy = true;
         UpdateSensorStatus();
+        try
+        {
+            int? code = await SensorService.InstallPawnIoAsync();
+            if (code == null)
+            {
+                MessageBox.Show(this,
+                    "winget (App Installer) isn't available on this PC.\n\nInstall PawnIO from its official releases page " +
+                    "(github.com/namazso/PawnIO.Setup/releases). The sensor service picks it up within a minute.",
+                    "WinDock", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            else if (!SensorService.IsPawnIoInstalled())
+            {
+                MessageBox.Show(this, $"PawnIO didn't install (winget exit code {code}). See the winget window for details.",
+                    "WinDock", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+        finally
+        {
+            _sensorBusy = false;
+            UpdateSensorStatus();
+        }
     }
 
     public void SelectItem(string id)

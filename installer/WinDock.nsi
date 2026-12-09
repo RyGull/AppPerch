@@ -57,7 +57,18 @@ VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 RyGull. MIT License."
 
 !insertmacro MUI_LANGUAGE "English"
 
-!define ADMIN_TASK "WinDock (Administrator)"
+!define ADMIN_TASK "WinDock (Administrator)" ; logon task of the old admin mode (0.2 to 0.6)
+!define SENSOR_EXE "$PROGRAMFILES64\WinDock\WinDockSensors.exe"
+
+; The old admin mode's logon task started this per-user (user-writable) exe elevated with no prompt.
+; WinDock 0.7 removes it itself the next time the task runs; the installer removes it right away.
+!macro RemoveLegacyAdminTask
+  nsExec::Exec '"$SYSDIR\schtasks.exe" /Query /TN "${ADMIN_TASK}"'
+  Pop $0
+  ${If} $0 == 0
+    ExecShellWait "runas" "$SYSDIR\schtasks.exe" '/Delete /TN "${ADMIN_TASK}" /F' SW_HIDE
+  ${EndIf}
+!macroend
 
 ; Close a running dock so its exe can be replaced / removed. A dock running as administrator can't be
 ; closed from this (normal-rights) installer, so fall back to an elevated taskkill (one UAC prompt).
@@ -76,6 +87,8 @@ VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 RyGull. MIT License."
 Section "${APP_NAME} (required)" SecCore
   SectionIn RO
   !insertmacro StopWinDock
+
+  !insertmacro RemoveLegacyAdminTask
 
   SetOutPath "$INSTDIR"
   File "/oname=${APP_EXE}" "${SRC_EXE}"
@@ -102,9 +115,22 @@ Section "Start automatically when I sign in" SecStartup
   WriteRegStr HKCU "${RUN_KEY}" "${APP_NAME}" '"$INSTDIR\${APP_EXE}"'
 SectionEnd
 
-Section "Hardware sensor driver (PawnIO, via winget)" SecPawnIO
-  ; Needed for CPU / memory temperature widgets (with "Run WinDock as administrator").
-  ; winget fetches the publisher's signed installer and verifies its hash; Windows shows a UAC prompt for the driver.
+Section "Temperature sensors (sensor service and PawnIO driver)" SecSensors
+  ; Temperatures need administrator rights to read. WinDock runs with normal rights; a small sensor
+  ; service (WinDockSensors.exe, embedded in WinDock.exe) runs as SYSTEM from Program Files instead.
+  ; Installing or updating it asks for administrator permission once.
+  ${If} ${FileExists} "${SENSOR_EXE}"
+    DetailPrint "Updating the sensor service..."
+  ${Else}
+    DetailPrint "Installing the sensor service..."
+  ${EndIf}
+  ExecShellWait "runas" "$INSTDIR\${APP_EXE}" "--install-sensors" SW_HIDE
+  ${IfNot} ${FileExists} "${SENSOR_EXE}"
+    DetailPrint "The sensor service wasn't installed. You can install it later from WinDock Settings > Widgets."
+  ${EndIf}
+
+  ; PawnIO: needed for CPU and memory temperatures. winget fetches the publisher's signed installer and
+  ; verifies its hash; Windows shows a UAC prompt for the driver.
   SetRegView 64 ; PawnIO registers in the 64-bit view; NSIS defaults to the 32-bit one
   ReadRegStr $0 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO" "DisplayName"
   SetRegView 32
@@ -142,11 +168,11 @@ Section "Uninstall"
   DeleteRegValue HKCU "${RUN_KEY}" "${APP_NAME}"
   DeleteRegKey   HKCU "${UNINST_KEY}"
 
-  ; Admin-mode logon task (created by WinDock when "Run as administrator" is on). Removing it needs elevation.
-  nsExec::Exec 'schtasks /Query /TN "${ADMIN_TASK}"'
-  Pop $0
-  ${If} $0 == 0
-    ExecShellWait "runas" "schtasks.exe" '/Delete /TN "${ADMIN_TASK}" /F' SW_HIDE
+  !insertmacro RemoveLegacyAdminTask
+
+  ; Sensor service in Program Files: its own --uninstall removes the task and the folder (UAC prompt).
+  ${If} ${FileExists} "${SENSOR_EXE}"
+    ExecShellWait "runas" "${SENSOR_EXE}" "--uninstall" SW_HIDE
   ${EndIf}
   ; PawnIO is left installed: it's a shared driver other monitoring tools use. Remove it from Settings > Apps if unwanted.
 

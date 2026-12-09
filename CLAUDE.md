@@ -35,9 +35,9 @@ On Linux: `apt-get install dotnet-sdk-10.0 nsis`. Use Ubuntu's SDK package. It l
 - `docs/mockups/`: HTML mockup of the dock (follows the render code and built-in themes) and `render.js`, which writes the README images to `docs/images/` with Playwright. Re-render after visible changes to themes or widgets.
 - `installer/WinDock.nsi`: per-user NSIS installer that writes the same HKCU Run value as `StartupService`.
 
-- `Services/Elevation.cs`: admin mode. Handles relaunching elevated or unelevated, the `WinDock (Administrator)` logon task (XML with an SD that lets the user run it), and `ShellExecuteUnelevated` (IShellDispatch2 via the desktop folder view) so an elevated dock launches apps with normal rights.
+- `Services/Elevation.cs`: the dock never runs elevated. If it's started elevated (the old 0.2–0.6 admin-mode logon task `WinDock (Administrator)`, or Run as administrator), `LeaveElevation` deletes that task, restores the Run key and restarts through Explorer with `ShellExecuteUnelevated` (IShellDispatch2 via the desktop folder view). Only with a split token (`CanDropElevation`), so UAC-off machines don't loop.
 - Multiple docks: `App` holds a list of `DockWindow`s. Each has its own `DockSettings` file (main = `settings.json` with app-wide options; extras = `docks/*.json`, `FilePath` set). GPU/sensor/network monitors are shared and ref-counted in `SharedMonitors`; don't give a dock its own instance.
-- `Services/HardwareSensors.cs`: LibreHardwareMonitorLib 0.9.6 (PawnIO, no WinRing0). Only works elevated; sampled on a background thread. `GpuMonitor` and `NetworkMonitor` also sample off the UI thread.
+- Temperatures: `src/WinDock.SensorHost` (`WinDockSensors.exe`) runs LibreHardwareMonitorLib 0.9.6 (PawnIO, no WinRing0) as SYSTEM from `%ProgramFiles%\WinDock`, started at boot by the `WinDock Sensors` task. It writes one JSON line per sample to the pipe `WinDock.Sensors.v1` and never reads from clients. The dock's csproj publishes it self-contained and embeds it as a resource; `WinDock.exe --install-sensors` (elevated, before any WPF code) copies it into Program Files and registers the task through the Task Scheduler COM API. The installed copy's `--uninstall` removes it. `Services/SensorClient.cs` reads the pipe off the UI thread; `Services/SensorService.cs` installs/updates/removes. `src/Shared/` (protocol, Task Scheduler COM, process helpers) is compiled into both projects. Bump `SensorProtocol.Version` when the reading format changes. `GpuMonitor` and `NetworkMonitor` also sample off the UI thread.
 
 ## Design rules
 
@@ -45,6 +45,7 @@ On Linux: `apt-get install dotnet-sdk-10.0 nsis`. Use Ubuntu's SDK package. It l
 - Geometry works in (u, v): u runs along the edge and v outward from it, in DIPs. Convert with `UVRect` / `ScreenToUV`; screen px via `ToScreen`.
 - Anything that can take more than a few ms (PDH, LHM, adapter enumeration) runs off the UI thread; the dock animates on it.
 - Running packaged apps are keyed by AUMID (`shell:AppsFolder\<AUMID>`), never by their WindowsApps exe.
-- In admin mode the dock revokes its OLE drop target and uses `DragAcceptFiles` + `ChangeWindowMessageFilterEx` (WM_DROPFILES / WM_COPYDATA / WM_COPYGLOBALDATA). OLE drag-and-drop never crosses into an elevated window. Both paths go through `HandleDroppedItems`.
-- An elevated instance relabels its mutex and activation event to Medium integrity (`Elevation.AllowMediumIntegrityAccess`) so normal-rights launches can find it.
-- Start-at-sign-in is the HKCU Run key, or in admin mode the admin logon task. `StartupService.IsEnabled()` checks both; `StartupService.Apply()` picks the right one.
+- Nothing the dock does may need admin rights in-process. Elevated work is either a separate process the user approves through UAC (kill switch `cmd.exe`, sensor service install/remove, PawnIO via winget) or the SYSTEM sensor service, which takes no input.
+- Anything started elevated uses full System32 paths (never a bare `cmd.exe` / `schtasks.exe` / `netsh`), `cmd /d`, and nothing read from settings without checking it against the system first (see `NetworkKillSwitch`). Settings files and `%TEMP%` are writable by any program running as the user.
+- The sensor host must stay single-file with nothing to extract, with `StartupHookSupport=false`, and run as SYSTEM so the user's environment variables never reach it. Clients trust the pipe only if its owner is SYSTEM or Administrators.
+- Start-at-sign-in is the HKCU Run key only.
