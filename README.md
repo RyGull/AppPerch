@@ -1,8 +1,6 @@
 <p align="center"><img src="docs/images/logo.png" width="640" alt="AppPerch logo: a desktop monitor with app icons and a RAM widget perched on a branch that runs into the AppPerch wordmark"></p>
 
-A modern, customisable application dock for Windows 10 and 11, inspired by RocketDock and rebuilt on .NET 10 / WPF.
-
-AppPerch is an independent project, written from scratch. It isn't affiliated with Punk Labs or RocketDock, or with Microsoft.
+AppPerch is an independent project, written from scratch. It isn't affiliated with Punk Labs or RocketDock, or with Microsoft. AppPerch is a modern, customizable application dock for Windows 10 and 11, inspired by RocketDock and rebuilt on .NET 10 / WPF.
 
 ![AppPerch on the bottom edge: pinned and running apps magnify under the cursor, with a Downloads stack and clock, CPU, RAM and network widgets](docs/images/dock.png)
 
