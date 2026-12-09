@@ -400,12 +400,14 @@ public sealed class SettingsWindow : Window
                 string msg = $"Replace all {now} dock{(now == 1 ? "" : "s")} with the {then} dock{(then == 1 ? "" : "s")} in this backup?";
                 if (backup.Themes.Count > 0) msg += $"\n\nIts custom themes ({string.Join(", ", backup.Themes.Select(t => t.Name))}) are saved too, replacing themes with the same name.";
                 if (MessageBox.Show(this, msg, "WinDock", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                if (!ReviewImport(backup.Docks)) return;
                 App.Instance.ReplaceAllDocks(backup);
             }
             else
             {
                 if (MessageBox.Show(this, $"This file holds a single dock's settings. Replace the {_s.DisplayName} with it?",
                         "WinDock", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                if (!ReviewImport(new[] { single! })) return;
                 App.Instance.ReplaceSettings(_dock, single!);
                 ShowDock(_dock, force: true);
             }
@@ -413,6 +415,26 @@ public sealed class SettingsWindow : Window
         catch (Exception ex)
         {
             MessageBox.Show(this, "Couldn't import:\n" + ex.Message, "WinDock", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    /// <summary>
+    /// Warns about network paths and run-as-administrator items in imported settings (see
+    /// <see cref="ImportReview"/>). Returns false to cancel; "No" strips them before importing.
+    /// </summary>
+    private bool ReviewImport(IReadOnlyCollection<DockSettings> docks)
+    {
+        var question = ImportReview.Describe(ImportReview.Scan(docks));
+        if (question == null) return true;
+        switch (MessageBox.Show(this, question, "WinDock – check before importing", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.No))
+        {
+            case MessageBoxResult.Yes:
+                return true;
+            case MessageBoxResult.No:
+                ImportReview.Strip(docks);
+                return true;
+            default:
+                return false;
         }
     }
 

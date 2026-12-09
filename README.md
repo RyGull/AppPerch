@@ -48,7 +48,12 @@ The installer puts WinDock in `%LOCALAPPDATA%\Programs\WinDock` and adds it to `
 
 Right-click the dock or the tray icon for options. Settings live in `%APPDATA%\WinDock`.
 
-Builds are not code-signed, so SmartScreen will warn on first run (More info → Run anyway).
+Builds are not code-signed yet, so SmartScreen will warn on first run (More info → Run anyway). To check a download, each release has `SHA256SUMS.txt` (also in the release notes) and a GitHub build provenance attestation that ties every file to this repository and the commit it was built from:
+
+```powershell
+Get-FileHash .\WinDock-vX.Y.Z-Setup.exe -Algorithm SHA256
+gh attestation verify .\WinDock-vX.Y.Z-Setup.exe --repo RyGull/Windows-Dock
+```
 
 ## Temperatures
 

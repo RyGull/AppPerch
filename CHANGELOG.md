@@ -3,6 +3,13 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [0.8.1] - 2026-12-09
+
+### Security
+- **Importing settings now warns about network paths and administrator items.** An item, icon or stack pointing to a network location (`\\server\share`, `file://server/…`) makes WinDock connect to that computer to draw icons and list folders, which can send it your Windows sign-in hash before you click anything. Items set to *always run as administrator* came in silently too. If an imported backup or settings file has either, WinDock lists them and asks: import as is, import without them (network items left out, network icon and folder paths cleared, administrator flag off), or cancel.
+- **Release downloads can be verified.** Each release has a `SHA256SUMS.txt` asset, the checksums in its notes, and a GitHub build provenance attestation for every file (`gh attestation verify <file> --repo RyGull/Windows-Dock`).
+- **Build pipeline hardening.** GitHub Actions are pinned to commit SHAs and kept current by Dependabot. The build job only has read access, and only a separate release job on `main` can write. Checkout no longer leaves the token in the workspace. NSIS is installed at a pinned version.
+
 ## [0.8.0] - 2026-12-09
 
 ### Changed
