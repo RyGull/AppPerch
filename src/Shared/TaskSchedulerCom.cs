@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Runtime.InteropServices;
 
-namespace WinDock.Sensors;
+namespace AppPerch.Sensors;
 
 /// <summary>
 /// Task Scheduler 2.0 through its COM API (Schedule.Service). Registering a task this way takes the XML

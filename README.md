@@ -1,10 +1,12 @@
-# WinDock
+# AppPerch
 
-A modern, customisable application dock for Windows 10 and 11, inspired by RocketDock and rebuilt on .NET 10 / WPF.
+A modern, customisable application dock for Windows 10 and 11, inspired by RocketDock and rebuilt on .NET 10 / WPF. Formerly WinDock.
 
-![icon](src/WinDock/Assets/WinDock.png)
+AppPerch is an independent project, written from scratch. It isn't affiliated with Punk Labs or RocketDock, or with Microsoft.
 
-![WinDock on the bottom edge: pinned and running apps magnify under the cursor, with a Downloads stack and clock, CPU, RAM and network widgets](docs/images/dock.png)
+![icon](src/AppPerch/Assets/AppPerch.png)
+
+![AppPerch on the bottom edge: pinned and running apps magnify under the cursor, with a Downloads stack and clock, CPU, RAM and network widgets](docs/images/dock.png)
 
 <details open>
 <summary><b>Built-in themes</b></summary>
@@ -24,7 +26,7 @@ A modern, customisable application dock for Windows 10 and 11, inspired by Rocke
 ![One Settings window for every dock: the dock picker switching between the main and top docks on the General tab, and the sensor service status on the Widgets tab](docs/images/settings.png)
 </details>
 
-<sub>Images are mockups drawn from WinDock's rendering code (`docs/mockups`). App icons are generic placeholders; WinDock shows your real app icons.</sub>
+<sub>Images are mockups drawn from AppPerch's rendering code (`docs/mockups`). App icons are generic placeholders; AppPerch shows your real app icons.</sub>
 
 ## Features
 
@@ -46,31 +48,29 @@ Download the latest build from [Releases](../../releases):
 
 | File | Use |
 |---|---|
-| `WinDock-vX.Y.Z-Setup.exe` | **Installer (recommended).** Per-user install, no admin prompt. Starts WinDock at sign-in, adds a Start menu shortcut, and registers an uninstaller in Settings → Apps. |
-| `WinDock-vX.Y.Z-win-x64-portable.exe` | Self-contained single exe, no install or .NET needed (~70 MB). |
-| `WinDock-vX.Y.Z-win-x64-framework-dependent.zip` | Small exe; needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). |
+| `AppPerch-vX.Y.Z-Setup.exe` | **Installer (recommended).** Per-user install, no admin prompt. Starts AppPerch at sign-in, adds a Start menu shortcut, and registers an uninstaller in Settings → Apps. |
+| `AppPerch-vX.Y.Z-win-x64-portable.exe` | Self-contained single exe, no install or .NET needed (~70 MB). |
+| `AppPerch-vX.Y.Z-win-x64-framework-dependent.zip` | Small exe; needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). |
 
-The installer puts WinDock in `%LOCALAPPDATA%\Programs\WinDock` and adds it to `HKCU\...\CurrentVersion\Run`, so it loads every time you sign in. You can turn that off in the installer or later under Settings → General → *Start WinDock when I sign in*. For a silent install, run `WinDock-vX.Y.Z-Setup.exe /S`; to uninstall silently, run `"%LOCALAPPDATA%\Programs\WinDock\Uninstall.exe" /S`.
+The installer puts AppPerch in `%LOCALAPPDATA%\Programs\AppPerch` and adds it to `HKCU\...\CurrentVersion\Run`, so it loads every time you sign in. You can turn that off in the installer or later under Settings → General → *Start AppPerch when I sign in*. For a silent install, run `AppPerch-vX.Y.Z-Setup.exe /S`; to uninstall silently, run `"%LOCALAPPDATA%\Programs\AppPerch\Uninstall.exe" /S`.
 
-Right-click the dock or the tray icon for options. Settings live in `%APPDATA%\WinDock`.
+Right-click the dock or the tray icon for options. Settings live in `%APPDATA%\AppPerch`.
 
 Builds are not code-signed yet, so SmartScreen will warn on first run (More info → Run anyway). To check a download, each release has `SHA256SUMS.txt` (also in the release notes) and a GitHub build provenance attestation that ties every file to this repository and the commit it was built from:
 
 ```powershell
-Get-FileHash .\WinDock-vX.Y.Z-Setup.exe -Algorithm SHA256
-gh attestation verify .\WinDock-vX.Y.Z-Setup.exe --repo RyGull/Windows-Dock
+Get-FileHash .\AppPerch-vX.Y.Z-Setup.exe -Algorithm SHA256
+gh attestation verify .\AppPerch-vX.Y.Z-Setup.exe --repo RyGull/Windows-Dock
 ```
 
 ## Temperatures
 
-Reading temperatures needs administrator rights, but WinDock itself always runs with your normal rights. Temperatures come from a small **sensor service** instead:
+Reading temperatures needs administrator rights, but AppPerch itself always runs with your normal rights. Temperatures come from a small **sensor service** instead:
 
-1. **The sensor service** (`WinDockSensors.exe`). The installer adds it, or use Settings → Widgets → *Install sensor service*. It's copied to `C:\Program Files\WinDock` and started with Windows as SYSTEM by the scheduled task *WinDock Sensors*. It only serves readings: the dock reads them from a pipe that other programs can't write to. Installing, updating and removing it each ask for administrator permission once. It's embedded in `WinDock.exe`, so the portable exe can install it too.
+1. **The sensor service** (`AppPerchSensors.exe`). The installer adds it, or use Settings → Widgets → *Install sensor service*. It's copied to `C:\Program Files\AppPerch` and started with Windows as SYSTEM by the scheduled task *AppPerch Sensors*. It only serves readings: the dock reads them from a pipe that other programs can't write to. Installing, updating and removing it each ask for administrator permission once. It's embedded in `AppPerch.exe`, so the portable exe can install it too.
 2. **The PawnIO driver**, for CPU and memory temperatures. The installer can add it, or use Settings → Widgets → *Install PawnIO sensor driver*. Both use `winget install namazso.PawnIO`.
 
-GPU temperature needs the sensor service but not PawnIO. After updating WinDock, Settings → Widgets offers *Update sensor service* when the installed service is from another version.
-
-The administrator mode of WinDock 0.2–0.6 is gone. Its logon task started WinDock elevated with no prompt from a folder any program running as you could write to. WinDock 0.7 removes that task (the installer does it right away; otherwise the dock does it the next time the task runs) and keeps start-at-sign-in through the normal Run key.
+GPU temperature needs the sensor service but not PawnIO. After updating AppPerch, Settings → Widgets offers *Update sensor service* when the installed service is from another version.
 
 ## Usage
 
@@ -92,24 +92,24 @@ The administrator mode of WinDock 0.2–0.6 is gone. Its logon task started WinD
 Requires the .NET 10 SDK.
 
 ```bash
-dotnet build src/WinDock/WinDock.csproj -c Release
+dotnet build src/AppPerch/AppPerch.csproj -c Release
 ```
 
 ```bash
-dotnet publish src/WinDock/WinDock.csproj -c Release -r win-x64 -p:SelfContained=true -p:PublishSingleFile=true -o publish
+dotnet publish src/AppPerch/AppPerch.csproj -c Release -r win-x64 -p:SelfContained=true -p:PublishSingleFile=true -o publish
 ```
 
 Installer (needs [NSIS](https://nsis.sourceforge.io) 3; `makensis` also runs on Linux):
 
 ```bash
-makensis -DVERSION=0.1.0 -DSRC_EXE=../publish/WinDock.exe -DOUT_FILE=../publish/WinDock-0.1.0-Setup.exe installer/WinDock.nsi
+makensis -DVERSION=0.1.0 -DSRC_EXE=../publish/AppPerch.exe -DOUT_FILE=../publish/AppPerch-0.1.0-Setup.exe installer/AppPerch.nsi
 ```
 
 The project builds on Linux and macOS too (`EnableWindowsTargeting`), but only runs on Windows. The UI is written in C# rather than XAML so that cross-platform builds work.
 
 ## Theme files
 
-Drop a `.json` file into `%APPDATA%\WinDock\Themes`:
+Drop a `.json` file into `%APPDATA%\AppPerch\Themes`:
 
 ```json
 {
@@ -134,4 +134,4 @@ Issues and pull requests are welcome. Build instructions are above; `CLAUDE.md` 
 
 ## License
 
-WinDock is open source under the [MIT License](LICENSE). Release builds bundle third-party components under their own licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+AppPerch is open source under the [MIT License](LICENSE). Release builds bundle third-party components under their own licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

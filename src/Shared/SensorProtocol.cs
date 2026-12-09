@@ -1,10 +1,10 @@
 using System;
 using System.IO;
 
-namespace WinDock.Sensors;
+namespace AppPerch.Sensors;
 
 /// <summary>
-/// What the dock and the sensor host (WinDockSensors.exe) agree on. The host runs as SYSTEM from
+/// What the dock and the sensor host (AppPerchSensors.exe) agree on. The host runs as SYSTEM from
 /// Program Files and writes one JSON line per sample to a named pipe that interactive users may only read.
 /// </summary>
 public static class SensorProtocol
@@ -12,9 +12,9 @@ public static class SensorProtocol
     /// <summary>Bump when a reading's fields change incompatibly. The dock ignores a host with another version.</summary>
     public const int Version = 1;
 
-    public const string PipeName = "WinDock.Sensors.v1";
-    public const string TaskName = "WinDock Sensors";
-    public const string ExeName = "WinDockSensors.exe";
+    public const string PipeName = "AppPerch.Sensors.v1";
+    public const string TaskName = "AppPerch Sensors";
+    public const string ExeName = "AppPerchSensors.exe";
 
     /// <summary>The longest line a client will accept. A reading is a few hundred bytes.</summary>
     public const int MaxLineBytes = 8192;
@@ -22,11 +22,11 @@ public static class SensorProtocol
     public const int SampleIntervalMs = 1500;
 
     /// <summary>
-    /// %ProgramFiles%\WinDock. Comes from the known-folder API, not the environment, and only
+    /// %ProgramFiles%\AppPerch. Comes from the known-folder API, not the environment, and only
     /// administrators can write there, which is what lets the host start elevated without a prompt.
     /// </summary>
     public static string InstallDirectory =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WinDock");
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "AppPerch");
 
     public static string ExePath => Path.Combine(InstallDirectory, ExeName);
 

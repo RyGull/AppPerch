@@ -1,7 +1,15 @@
 # Changelog
 
-All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
-The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
+All notable changes to AppPerch (called WinDock before 1.0) are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
+The version in `src/AppPerch/AppPerch.csproj` (`<Version>`) must match the newest entry below.
+
+## [1.0.0] - 2026-12-09
+
+### Changed
+- **WinDock is now AppPerch.** "WinDock" was already the name of another Windows utility. Everything is renamed: `AppPerch.exe`, settings in `%APPDATA%\AppPerch`, the install folder, the start-at-sign-in entry, the sensor service (`AppPerchSensors.exe` in `%ProgramFiles%\AppPerch`, task *AppPerch Sensors*) and the release files. There's no automatic upgrade from WinDock: uninstall WinDock (remove its sensor service first), then install AppPerch, and move `%APPDATA%\WinDock` to `%APPDATA%\AppPerch` to keep your docks.
+
+### Removed
+- Cleanup of the administrator-mode logon task from WinDock 0.2–0.6. WinDock 0.7 and later already removed it.
 
 ## [0.9.0] - 2026-12-09
 

@@ -1,6 +1,6 @@
 # Third-party notices
 
-WinDock itself is licensed under the MIT License (see `LICENSE`). Release builds also contain the
+AppPerch itself is licensed under the MIT License (see `LICENSE`). Release builds also contain the
 following open-source components, each under its own license. They are used unmodified; their source
 code is available from the links below.
 
@@ -14,13 +14,13 @@ code is available from the links below.
 | .NET runtime, WPF, Windows Forms, System.Management and other System.* packages | 10.0 | MIT | https://github.com/dotnet |
 
 LibreHardwareMonitorLib and the components it depends on (DiskInfoToolkit, RAMSPDToolkit-NDD, HidSharp,
-Mono.Posix.NETStandard) are in the sensor service, `WinDockSensors.exe`, which is embedded in `WinDock.exe`
-and installed to `%ProgramFiles%\WinDock` when you turn on temperature sensors.
+Mono.Posix.NETStandard) are in the sensor service, `AppPerchSensors.exe`, which is embedded in `AppPerch.exe`
+and installed to `%ProgramFiles%\AppPerch` when you turn on temperature sensors.
 
 License texts:
 - MPL-2.0: https://www.mozilla.org/MPL/2.0/
 - Apache-2.0: https://www.apache.org/licenses/LICENSE-2.0
 - MIT: https://opensource.org/license/mit
 
-The PawnIO sensor driver is not part of WinDock. It is installed separately from winget
+The PawnIO sensor driver is not part of AppPerch. It is installed separately from winget
 (`namazso.PawnIO`) under its own license.

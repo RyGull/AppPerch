@@ -1,12 +1,12 @@
-# WinDock: working notes for Claude
+# AppPerch: working notes for Claude
 
 A RocketDock-style dock for Windows: C# / WPF on .NET 10 (`net10.0-windows`). The UI is code-only (no XAML) so it compiles on Linux with `EnableWindowsTargeting`.
 
 ## Git & releases (owner's standing instructions)
 
 - **Always commit and push to `main`.** Don't use feature branches unless asked.
-- **Track version numbers.** Every change that ships bumps `<Version>` in `src/WinDock/WinDock.csproj` (SemVer: patch = fixes, minor = features, major = breaking settings/theme format) and adds a matching section at the top of `CHANGELOG.md` (`## [x.y.z] - YYYY-MM-DD`).
-- **Push a release for each version.** Releases are automated: every push to `main` runs `.github/workflows/build.yml`. The `build` job (`windows-latest`, read-only token) builds everything and uploads `dist/`. The `release` job (`ubuntu-latest`, push to `main` only, the only job with write, `id-token` and `attestations` permissions) runs if the csproj `<Version>` has no GitHub release yet: it checks `SHA256SUMS.txt`, records build provenance attestations, tags the commit `vX.Y.Z` and publishes `WinDock-vX.Y.Z-Setup.exe`, `-win-x64-portable.exe`, `-win-x64-framework-dependent.zip` and `SHA256SUMS.txt`. Notes come from the CHANGELOG via `scripts/release-notes.ps1`, with the checksums and verification steps appended. Releases are published as normal (Latest) releases, not pre-releases. So shipping means bumping the version, updating the CHANGELOG, and pushing to `main`. The workflow fails if the CHANGELOG has no section for the version.
+- **Track version numbers.** Every change that ships bumps `<Version>` in `src/AppPerch/AppPerch.csproj` (SemVer: patch = fixes, minor = features, major = breaking settings/theme format) and adds a matching section at the top of `CHANGELOG.md` (`## [x.y.z] - YYYY-MM-DD`).
+- **Push a release for each version.** Releases are automated: every push to `main` runs `.github/workflows/build.yml`. The `build` job (`windows-latest`, read-only token) builds everything and uploads `dist/`. The `release` job (`ubuntu-latest`, push to `main` only, the only job with write, `id-token` and `attestations` permissions) runs if the csproj `<Version>` has no GitHub release yet: it checks `SHA256SUMS.txt`, records build provenance attestations, tags the commit `vX.Y.Z` and publishes `AppPerch-vX.Y.Z-Setup.exe`, `-win-x64-portable.exe`, `-win-x64-framework-dependent.zip` and `SHA256SUMS.txt`. Notes come from the CHANGELOG via `scripts/release-notes.ps1`, with the checksums and verification steps appended. Releases are published as normal (Latest) releases, not pre-releases. So shipping means bumping the version, updating the CHANGELOG, and pushing to `main`. The workflow fails if the CHANGELOG has no section for the version.
   - Actions are pinned to commit SHAs with the version in a trailing comment; Dependabot (`.github/dependabot.yml`) proposes updates. Keep new actions pinned the same way, and keep `persist-credentials: false` on checkout. NSIS comes from Chocolatey at a pinned version.
   - Claude cloud sessions cannot push tags or create releases themselves (the proxy and API refuse with 403), so leave that to CI. Don't try to work around it.
   - After pushing, check the run with `gh api "repos/RyGull/Windows-Dock/actions/runs?per_page=3"` and report the release URL, or the failure.
@@ -16,9 +16,9 @@ A RocketDock-style dock for Windows: C# / WPF on .NET 10 (`net10.0-windows`). Th
 ## Build
 
 ```bash
-dotnet build src/WinDock/WinDock.csproj -c Release
-dotnet publish src/WinDock/WinDock.csproj -c Release -r win-x64 -p:SelfContained=true -p:PublishSingleFile=true -o publish/sc
-cd installer && makensis -DVERSION=<x.y.z> -DSRC_EXE=../publish/sc/WinDock.exe -DOUT_FILE=../publish/WinDock-v<x.y.z>-Setup.exe WinDock.nsi
+dotnet build src/AppPerch/AppPerch.csproj -c Release
+dotnet publish src/AppPerch/AppPerch.csproj -c Release -r win-x64 -p:SelfContained=true -p:PublishSingleFile=true -o publish/sc
+cd installer && makensis -DVERSION=<x.y.z> -DSRC_EXE=../publish/sc/AppPerch.exe -DOUT_FILE=../publish/AppPerch-v<x.y.z>-Setup.exe AppPerch.nsi
 ```
 
 On Linux: `apt-get install dotnet-sdk-10.0 nsis`. Use Ubuntu's SDK package. It lacks the WindowsDesktop SDK, which is why the csproj uses `FrameworkReference` to WPF/WinForms instead of `UseWPF` and there is no XAML. Keep it that way. The app can't run on Linux, so every runtime behaviour needs testing on Windows; say so when reporting.
@@ -26,7 +26,7 @@ On Linux: `apt-get install dotnet-sdk-10.0 nsis`. Use Ubuntu's SDK package. It l
 ## Layout
 
 - `Program.cs` / `App.cs`: single instance (named mutex + event; a second launch opens Settings), tray icon, settings lifecycle.
-- `Models/`: `DockSettings` (JSON at `%APPDATA%\WinDock\settings.json`), `DockItem` (app/stack/separator/widget), `DockTheme` (built-ins + `%APPDATA%\WinDock\Themes\*.json`).
+- `Models/`: `DockSettings` (JSON at `%APPDATA%\AppPerch\settings.json`), `DockItem` (app/stack/separator/widget), `DockTheme` (built-ins + `%APPDATA%\AppPerch\Themes\*.json`).
 - `Native/NativeMethods.cs`: all P/Invoke (user32, dwmapi, shell32, COM IShellLink / IShellItemImageFactory).
 - `Services/`: icon loading (256px, alpha-correct), window tracking (Alt+Tab rules, UWP via ApplicationFrameHost child), launching, startup (HKCU Run), system theme, metrics, recycle bin, power.
 - `UI/DockWindow*.cs` (partial): `.cs` = window, positioning, auto-hide, AppBar, hotkey. `.Layout.cs` = entries, animation loop, zoom math. `.Render.cs` = all drawing. `.Input.cs` = clicks, drag, drop, previews. `.Menus.cs` = context menus, stacks.
@@ -34,11 +34,11 @@ On Linux: `apt-get install dotnet-sdk-10.0 nsis`. Use Ubuntu's SDK package. It l
 - `UI/StackPopup.cs`, `UI/WindowPreviewPopup.cs` (DWM thumbnails need a non-layered window), `UI/SettingsWindow.cs`.
 - `Widgets/WidgetRenderer.cs`: clock, CPU, RAM, recycle bin, power, show desktop, battery.
 - `docs/mockups/`: HTML mockup of the dock (follows the render code and built-in themes) and `render.js`, which writes the README images to `docs/images/` with Playwright. Re-render after visible changes to themes or widgets.
-- `installer/WinDock.nsi`: per-user NSIS installer that writes the same HKCU Run value as `StartupService`.
+- `installer/AppPerch.nsi`: per-user NSIS installer that writes the same HKCU Run value as `StartupService`.
 
-- `Services/Elevation.cs`: the dock never runs elevated. If it's started elevated (the old 0.2–0.6 admin-mode logon task `WinDock (Administrator)`, or Run as administrator), `LeaveElevation` deletes that task, restores the Run key and restarts through Explorer with `ShellExecuteUnelevated` (IShellDispatch2 via the desktop folder view). Only with a split token (`CanDropElevation`), so UAC-off machines don't loop.
-- Multiple docks: `App` holds a list of `DockWindow`s. Each has its own `DockSettings` file (main = `settings.json` with app-wide options; extras = `docks/*.json`, `FilePath` set). GPU/sensor/network monitors are shared and ref-counted in `SharedMonitors`; don't give a dock its own instance. There is one `SettingsWindow` for all docks: its dock picker calls `ShowDock`, which rebuilds the tabs for that dock, so page builders must not subscribe to long-lived objects (register page timers in `_pageTimers`). Export/import is `Models/DockBackup.cs` (all docks, main first, plus the custom themes they use); `DockBackup.Read` also accepts a single dock's settings file from before 0.8.
-- Temperatures: `src/WinDock.SensorHost` (`WinDockSensors.exe`) runs LibreHardwareMonitorLib 0.9.6 (PawnIO, no WinRing0) as SYSTEM from `%ProgramFiles%\WinDock`, started at boot by the `WinDock Sensors` task. It writes one JSON line per sample to the pipe `WinDock.Sensors.v1` and never reads from clients. The dock's csproj publishes it self-contained and embeds it as a resource; `WinDock.exe --install-sensors` (elevated, before any WPF code) copies it into Program Files and registers the task through the Task Scheduler COM API. The installed copy's `--uninstall` removes it. `Services/SensorClient.cs` reads the pipe off the UI thread; `Services/SensorService.cs` installs/updates/removes. `src/Shared/` (protocol, Task Scheduler COM, process helpers) is compiled into both projects. Bump `SensorProtocol.Version` when the reading format changes. `GpuMonitor` and `NetworkMonitor` also sample off the UI thread.
+- `Services/Elevation.cs`: the dock never runs elevated. If it's started elevated (Run as administrator), `LeaveElevation` restarts it through Explorer with `ShellExecuteUnelevated` (IShellDispatch2 via the desktop folder view). Only with a split token (`CanDropElevation`), so UAC-off machines don't loop.
+- Multiple docks: `App` holds a list of `DockWindow`s. Each has its own `DockSettings` file (main = `settings.json` with app-wide options; extras = `docks/*.json`, `FilePath` set). GPU/sensor/network monitors are shared and ref-counted in `SharedMonitors`; don't give a dock its own instance. There is one `SettingsWindow` for all docks: its dock picker calls `ShowDock`, which rebuilds the tabs for that dock, so page builders must not subscribe to long-lived objects (register page timers in `_pageTimers`). Export/import is `Models/DockBackup.cs` (all docks, main first, plus the custom themes they use); `DockBackup.Read` also accepts a single dock's settings file.
+- Temperatures: `src/AppPerch.SensorHost` (`AppPerchSensors.exe`) runs LibreHardwareMonitorLib 0.9.6 (PawnIO, no WinRing0) as SYSTEM from `%ProgramFiles%\AppPerch`, started at boot by the `AppPerch Sensors` task. It writes one JSON line per sample to the pipe `AppPerch.Sensors.v1` and never reads from clients. The dock's csproj publishes it self-contained and embeds it as a resource; `AppPerch.exe --install-sensors` (elevated, before any WPF code) copies it into Program Files and registers the task through the Task Scheduler COM API. The installed copy's `--uninstall` removes it. `Services/SensorClient.cs` reads the pipe off the UI thread; `Services/SensorService.cs` installs/updates/removes. `src/Shared/` (protocol, Task Scheduler COM, process helpers) is compiled into both projects. Bump `SensorProtocol.Version` when the reading format changes. `GpuMonitor` and `NetworkMonitor` also sample off the UI thread.
 
 ## Design rules
 

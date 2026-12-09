@@ -1,0 +1,252 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Windows;
+using Microsoft.Win32;
+using AppPerch.Models;
+using AppPerch.Services;
+using AppPerch.UI;
+using Forms = System.Windows.Forms;
+
+namespace AppPerch;
+
+public sealed class App : Application
+{
+    private readonly List<DockWindow> _docks = new();
+    private SettingsWindow? _settingsWindow;
+    private Forms.NotifyIcon? _tray;
+
+    /// <summary>The main dock's settings, which also hold the app-wide options (start at sign-in).</summary>
+    public DockSettings Settings { get; private set; } = new();
+
+    public IReadOnlyList<DockWindow> Docks => _docks;
+
+    public static App Instance => (App)Current;
+
+    public static string VersionString =>
+        Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
+        ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
+
+    public App()
+    {
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+    }
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        Log.Write($"AppPerch {VersionString} starting");
+
+        Settings = DockSettings.Load();
+
+        // Start-at-sign-in is the Run key. That's the source of truth because the installer writes it.
+        Settings.StartWithWindows = StartupService.IsEnabled();
+
+        OpenDock(Settings);
+        foreach (var extra in DockSettings.LoadExtraDocks()) OpenDock(extra);
+
+        CreateTray();
+
+        SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        SystemEvents.SessionSwitch += OnSessionSwitch;
+    }
+
+    // Transparent (layered) WPF windows can come back blank after sleep or a lock/RDP session switch.
+    private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(() => _docks.ForEach(d => d.Refresh()));
+    }
+
+    private void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect)
+            Dispatcher.BeginInvoke(() => _docks.ForEach(d => d.Refresh()));
+    }
+
+    private DockWindow OpenDock(DockSettings s)
+    {
+        var dock = new DockWindow(s);
+        _docks.Add(dock);
+        dock.Show();
+        return dock;
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        SystemEvents.SessionSwitch -= OnSessionSwitch;
+        foreach (var d in _docks)
+        {
+            d.Cleanup();
+            try { d.Settings.Save(); } catch (Exception ex) { Log.Write("Save on exit failed: " + ex.Message); }
+        }
+        SharedMonitors.DisposeAll();
+        if (_tray != null)
+        {
+            _tray.Visible = false;
+            _tray.Dispose();
+        }
+        base.OnExit(e);
+    }
+
+    private void OnUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Color or UserPreferenceCategory.VisualStyle)
+            Dispatcher.BeginInvoke(() => _docks.ForEach(d => d.ApplySettings()));
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>
+        Dispatcher.BeginInvoke(() => _docks.ForEach(d => d.ApplySettings()));
+
+    // ---------------------------------------------------------------- docks
+
+    /// <summary>Adds a dock on the given edge (default: the first edge no dock uses yet).</summary>
+    public DockWindow AddDock(DockEdge? edge = null, int monitorIndex = -1)
+    {
+        var used = _docks.Where(d => d.Settings.MonitorIndex == monitorIndex).Select(d => d.Settings.Edge).ToHashSet();
+        var chosen = edge ?? new[] { DockEdge.Top, DockEdge.Bottom, DockEdge.Left, DockEdge.Right }.FirstOrDefault(x => !used.Contains(x), DockEdge.Top);
+        var s = DockSettings.CreateExtraDock(chosen, monitorIndex);
+        s.Save();
+        var dock = OpenDock(s);
+        ShowSettings(dock);
+        return dock;
+    }
+
+    /// <summary>Removes an extra dock and deletes its settings file. The main dock can't be removed.</summary>
+    public void RemoveDock(DockWindow dock)
+    {
+        if (dock.Settings.IsPrimary)
+        {
+            MessageBox.Show("The main dock can't be removed. You can remove extra docks, or hide this one with the show/hide hotkey.", "AppPerch");
+            return;
+        }
+        if (MessageBox.Show($"Remove the {dock.Settings.DisplayName} and its items?", "AppPerch",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        CloseDock(dock);
+        _settingsWindow?.OnDocksChanged();
+    }
+
+    private void CloseDock(DockWindow dock)
+    {
+        _docks.Remove(dock);
+        dock.Cleanup();
+        dock.Close();
+        dock.Settings.DeleteFile();
+    }
+
+    /// <summary>
+    /// Restores a full backup: the main dock takes the backup's first dock, extra docks are replaced by the
+    /// backup's others, and its custom themes are written to the themes folder (same name = overwritten).
+    /// </summary>
+    public void ReplaceAllDocks(DockBackup backup)
+    {
+        foreach (var t in backup.Themes)
+        {
+            try { t.SaveToThemesFolder(); } catch (Exception ex) { Log.Write($"Theme '{t.Name}' not restored: {ex.Message}"); }
+        }
+
+        var main = _docks.First(d => d.Settings.IsPrimary);
+        ReplaceSettings(main, backup.Docks[0]);
+
+        foreach (var extra in _docks.Where(d => d != main).ToList()) CloseDock(extra);
+        foreach (var s in backup.Docks.Skip(1))
+        {
+            s.Normalize();
+            s.FilePath = Path.Combine(DockSettings.DocksDirectory, $"dock-{Guid.NewGuid():N}.json");
+            s.Save();
+            OpenDock(s);
+        }
+        _settingsWindow?.OnDocksChanged();
+    }
+
+    // ---------------------------------------------------------------- tray
+
+    private void CreateTray()
+    {
+        _tray = new Forms.NotifyIcon
+        {
+            Text = "AppPerch",
+            Visible = true,
+        };
+        try
+        {
+            _tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
+        }
+        catch
+        {
+            _tray.Icon = System.Drawing.SystemIcons.Application;
+        }
+
+        var menu = new Forms.ContextMenuStrip();
+        menu.Opening += (_, _) => BuildTrayMenu(menu);
+        BuildTrayMenu(menu);
+        _tray.ContextMenuStrip = menu;
+        _tray.MouseClick += (_, e) =>
+        {
+            if (e.Button == Forms.MouseButtons.Left) ShowSettings();
+        };
+    }
+
+    private void BuildTrayMenu(Forms.ContextMenuStrip menu)
+    {
+        menu.Items.Clear();
+        menu.Items.Add("Settings…", null, (_, _) => ShowSettings());
+        menu.Items.Add("New dock", null, (_, _) => AddDock());
+        menu.Items.Add("Show / hide docks", null, (_, _) => _docks.ForEach(d => d.ToggleUserHidden()));
+        menu.Items.Add("Open data folder", null, (_, _) => AppLauncher.Open(DockSettings.DataDirectory));
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add($"AppPerch {VersionString}", null, null!).Enabled = false;
+        menu.Items.Add("Exit", null, (_, _) => Shutdown());
+    }
+
+    // ---------------------------------------------------------------- settings
+
+    /// <summary>
+    /// Opens the settings window (there is one for all docks) on the given dock. Without a dock it keeps
+    /// the dock already shown, or opens on the main dock.
+    /// </summary>
+    public void ShowSettings(DockWindow? dock = null, string? selectItemId = null, string? tab = null)
+    {
+        var w = _settingsWindow;
+        dock ??= w != null ? w.CurrentDock : _docks.FirstOrDefault(d => d.Settings.IsPrimary) ?? _docks.FirstOrDefault();
+        if (dock == null) return;
+        if (w == null)
+        {
+            w = new SettingsWindow(dock);
+            _settingsWindow = w;
+            w.Closed += (_, _) =>
+            {
+                if (_settingsWindow == w) _settingsWindow = null;
+            };
+            w.Show();
+        }
+        else
+            w.ShowDock(dock);
+        if (selectItemId != null) w.SelectItem(selectItemId);
+        if (tab != null) w.SelectTab(tab);
+        if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
+        w.Activate();
+    }
+
+    /// <summary>Replace one dock's settings (import / reset), keeping which file it lives in.</summary>
+    public void ReplaceSettings(DockWindow dock, DockSettings s)
+    {
+        s.Normalize();
+        s.FilePath = dock.Settings.FilePath;
+        if (dock.Settings.IsPrimary)
+        {
+            // App-wide options stay as they are.
+            s.StartWithWindows = Settings.StartWithWindows;
+            Settings = s;
+        }
+        s.Save();
+        dock.ReplaceSettings(s);
+    }
+}

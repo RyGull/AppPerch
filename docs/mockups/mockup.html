@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <!--
-  README mockups for WinDock. Not a screenshot of the running app: an HTML re-creation that follows the
+  README mockups for AppPerch. Not a screenshot of the running app: an HTML re-creation that follows the
   app's render code (DockWindow.Render.cs, WidgetRenderer.cs, built-in themes in DockTheme.cs) so the
-  images are close to what WinDock draws. App icons are generic placeholders.
+  images are close to what AppPerch draws. App icons are generic placeholders.
   Regenerate with: node docs/mockups/render.js
   Views: mockup.html?view=hero | themes | widgets | settings
   The settings view follows UI/SettingsWindow.cs (default WPF controls, dark title bar from the Windows theme).
@@ -10,7 +10,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>WinDock mockup</title>
+<title>AppPerch mockup</title>
 <style>
   html, body { margin: 0; padding: 0; background: #000; }
   body { font-family: "Segoe UI Variable Text", "Segoe UI", Inter, sans-serif; }
@@ -512,7 +512,7 @@ if (view === 'hero') {
     const el = document.createElement('div');
     el.className = 'wpf';
     Object.assign(el.style, { left: left + 'px', top: top + 'px', width: w + 'px', height: h + 'px' });
-    el.innerHTML = `<div class="tb">WinDock Settings<i>–□✕</i></div><div class="client">${body}</div>`;
+    el.innerHTML = `<div class="tb">AppPerch Settings<i>–□✕</i></div><div class="client">${body}</div>`;
     s.appendChild(el);
   };
   const tabs = on => `<div class="tabstrip">${['General', 'Behavior', 'Appearance', 'Items', 'Widgets', 'About']
@@ -524,7 +524,7 @@ if (view === 'hero') {
       <div class="combo">Top dock<div class="menu"><div>Main dock</div><div class="sel">Top dock</div></div></div>
       <span class="btn">New dock</span><span class="btn">Remove dock</span></div>
     <div class="tabs">${tabs('General')}<div class="page">
-      <h4>Startup</h4><div class="chk on">Start WinDock when I sign in</div>
+      <h4>Startup</h4><div class="chk on">Start AppPerch when I sign in</div>
       <h4>Position</h4>
       <div class="row"><span>Monitor</span><span class="combo wide">Primary monitor</span></div>
       <div class="row"><span>Screen edge</span><span class="combo wide">Top</span></div>
@@ -540,9 +540,9 @@ if (view === 'hero') {
       <span class="btn">New dock</span><span class="btn off">Remove dock</span></div>
     <div class="tabs">${tabs('Widgets')}<div class="page">
       <h4>Hardware sensors</h4>
-      <div class="status">Sensors running (service 0.8.2). CPU 58°C, GPU 71°C, memory 41°C.</div>
+      <div class="status">Sensors running (service 1.0.0). CPU 58°C, GPU 71°C, memory 41°C.</div>
       <div><span class="btn off">Sensor service installed</span><span class="btn">Remove sensor service…</span><span class="btn off">PawnIO driver installed</span></div>
-      <div class="note">CPU, GPU and memory temperatures need administrator rights to read, so they come from a small sensor service (WinDockSensors.exe) installed in Program Files and started with Windows. WinDock itself always runs with your normal rights. Installing, updating or removing the service asks for administrator permission once.</div>
+      <div class="note">CPU, GPU and memory temperatures need administrator rights to read, so they come from a small sensor service (AppPerchSensors.exe) installed in Program Files and started with Windows. AppPerch itself always runs with your normal rights. Installing, updating or removing the service asks for administrator permission once.</div>
       <h4>Units</h4>
       <div class="chk">Show temperatures in °F</div>
       <div class="chk on">Show network speeds in bits (Mb/s, like internet plans and speed tests) instead of bytes (MB/s)</div>

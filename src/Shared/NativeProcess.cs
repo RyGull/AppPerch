@@ -2,7 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace WinDock.Sensors;
+namespace AppPerch.Sensors;
 
 public static class NativeProcess
 {
