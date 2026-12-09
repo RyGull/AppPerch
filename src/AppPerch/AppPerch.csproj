@@ -11,7 +11,7 @@
     <RootNamespace>AppPerch</RootNamespace>
     <AssemblyName>AppPerch</AssemblyName>
     <Product>AppPerch</Product>
-    <Version>1.0.2</Version>
+    <Version>1.0.3</Version>
     <ApplicationIcon>Assets\AppPerch.ico</ApplicationIcon>
     <Company>AppPerch</Company>
     <Copyright>Copyright (c) 2026 RyGull. MIT License.</Copyright>

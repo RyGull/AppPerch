@@ -136,7 +136,11 @@ public sealed class DockSettings
     public static DockSettings Load()
     {
         var s = LoadFile(SettingsPath);
-        if (s != null) return s;
+        if (s != null)
+        {
+            if (s.Items.Any(i => string.Equals(i.IconPath, AppIconPath, StringComparison.OrdinalIgnoreCase))) WriteAppIcon();
+            return s;
+        }
         var d = CreateDefault();
         d.Save();
         return d;
@@ -198,25 +202,30 @@ public sealed class DockSettings
         return s;
     }
 
+    /// <summary>%APPDATA% path of AppPerch's own icon, as the project-page item stores it.</summary>
+    private static readonly string AppIconPath = Path.Combine("%APPDATA%", "AppPerch", "Icons", "AppPerch.png");
+
     /// <summary>
     /// Writes AppPerch's own icon (embedded PNG) to the Icons folder for the project-page item and returns
-    /// it as an %APPDATA% path, so the item survives the profile moving. Null if it can't be written.
+    /// it as an %APPDATA% path, so the item survives the profile moving. Rewrites the file when it differs
+    /// from the embedded icon, so an upgrade with a new icon updates the item. Null if it can't be written.
     /// </summary>
     private static string? WriteAppIcon()
     {
         const string name = "AppPerch.png";
         try
         {
+            using var res = typeof(DockSettings).Assembly.GetManifestResourceStream(name);
+            if (res == null) return null;
+            var bytes = new byte[res.Length];
+            res.ReadExactly(bytes);
             string file = Path.Combine(IconsDirectory, name);
-            if (!File.Exists(file))
+            if (!File.Exists(file) || !File.ReadAllBytes(file).AsSpan().SequenceEqual(bytes))
             {
-                using var res = typeof(DockSettings).Assembly.GetManifestResourceStream(name);
-                if (res == null) return null;
                 Directory.CreateDirectory(IconsDirectory);
-                using var f = File.Create(file);
-                res.CopyTo(f);
+                File.WriteAllBytes(file, bytes);
             }
-            return Path.Combine("%APPDATA%", "AppPerch", "Icons", name);
+            return AppIconPath;
         }
         catch (Exception ex)
         {

@@ -3,6 +3,14 @@
 All notable changes to AppPerch are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/AppPerch/AppPerch.csproj` (`<Version>`) must match the newest entry below.
 
+## [1.0.3] - 2026-12-09
+
+### Changed
+- **New icon and logo:** a desktop monitor with app icons and a RAM widget perched on a branch. The icon is used for the app, the tray, the sensor service, the installer and the *AppPerch on GitHub* item, and the icon file has every Windows size from 16 to 256 px. The README shows the new logo.
+
+### Fixed
+- The *AppPerch on GitHub* item now picks up a new AppPerch icon after an upgrade. Its icon file was written once and never replaced.
+
 ## [1.0.2] - 2026-12-09
 
 ### Fixed

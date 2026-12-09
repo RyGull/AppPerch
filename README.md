@@ -1,4 +1,4 @@
-<p align="center"><img src="src/AppPerch/Assets/AppPerch.png" width="160" alt="AppPerch icon: a bluebird perched on a branch with app tiles"></p>
+<p align="center"><img src="docs/images/logo.png" width="640" alt="AppPerch logo: a desktop monitor with app icons and a RAM widget perched on a branch that runs into the AppPerch wordmark"></p>
 
 # AppPerch
 
