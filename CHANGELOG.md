@@ -3,6 +3,14 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [0.8.2] - 2026-12-09
+
+### Fixed
+- **Installing the sensor service failed with "code -532462766"** on every PC that never had the old administrator-mode task (0.2–0.6), so on any new install. While checking for that old task, the installer treated "task not found" as an error and crashed. Missing tasks are now handled, the old-task cleanup can no longer stop the install, and any other failure is written to the log with details.
+
+### Docs
+- README: new Settings image showing the dock picker and the sensor service page.
+
 ## [0.8.1] - 2026-12-09
 
 ### Security

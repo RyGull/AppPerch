@@ -3,7 +3,7 @@
 const path = require('path');
 const { chromium } = require('playwright');
 
-const views = { hero: 'dock.png', themes: 'themes.png', widgets: 'widgets.png' };
+const views = { hero: 'dock.png', themes: 'themes.png', widgets: 'widgets.png', settings: 'settings.png' };
 
 (async () => {
   const browser = await chromium.launch();

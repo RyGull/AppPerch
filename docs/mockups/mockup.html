@@ -4,7 +4,8 @@
   app's render code (DockWindow.Render.cs, WidgetRenderer.cs, built-in themes in DockTheme.cs) so the
   images are close to what WinDock draws. App icons are generic placeholders.
   Regenerate with: node docs/mockups/render.js
-  Views: mockup.html?view=hero | themes | widgets
+  Views: mockup.html?view=hero | themes | widgets | settings
+  The settings view follows UI/SettingsWindow.cs (default WPF controls, dark title bar from the Windows theme).
 -->
 <html lang="en">
 <head>
@@ -60,6 +61,42 @@
   .window .bar { height: 32px; background: rgba(255,255,255,.04); display: flex; align-items: center; padding: 0 12px;
     font: 12px Inter, sans-serif; color: rgba(255,255,255,.8); gap: 8px; }
   .window .bar i { margin-left: auto; letter-spacing: 14px; font-style: normal; opacity: .7; }
+  /* WPF settings window: default Aero2 controls in a white client area, immersive dark title bar */
+  .wpf { position: absolute; border-radius: 8px; overflow: hidden; background: #fff; color: #000;
+    font: 13px "Segoe UI Variable Text", "Segoe UI", Inter, sans-serif;
+    box-shadow: 0 18px 50px rgba(0,0,0,.5), 0 0 0 1px rgba(0,0,0,.4); display: flex; flex-direction: column; }
+  .wpf .tb { height: 32px; background: #202020; color: #fff; display: flex; align-items: center; padding: 0 0 0 12px; font-size: 12px; }
+  .wpf .tb i { margin-left: auto; font-style: normal; letter-spacing: 26px; padding-right: 0; opacity: .85; }
+  .wpf .client { padding: 10px; flex: 1; display: flex; flex-direction: column; }
+  .wpf .tabs { flex: 1; }
+  .wpf .pick { display: flex; align-items: center; gap: 0; margin-bottom: 8px; }
+  .wpf .pick b { font-weight: 600; margin-right: 8px; }
+  .wpf .combo { position: relative; box-sizing: border-box; height: 24px; border: 1px solid #ACACAC; background: linear-gradient(#F0F0F0, #E5E5E5);
+    padding: 2px 24px 0 5px; min-width: 260px; margin-right: 8px; }
+  .wpf .combo::after { content: ''; position: absolute; right: 8px; top: 9px; border: 4px solid transparent; border-top: 4px solid #606060; }
+  .wpf .combo.wide { min-width: 220px; display: inline-block; }
+  .wpf .menu { position: absolute; left: -1px; right: -1px; top: 22px; background: #fff; border: 1px solid #ACACAC; box-shadow: 2px 3px 6px rgba(0,0,0,.25); z-index: 3; }
+  .wpf .menu div { padding: 3px 5px; }
+  .wpf .menu .sel { background: #CCE8FF; border: 1px solid #99D1FF; padding: 2px 4px; }
+  .wpf .btn { display: inline-block; box-sizing: border-box; border: 1px solid #ADADAD; background: #E1E1E1; padding: 3px 12px; margin: 4px 8px 4px 0; }
+  .wpf .btn.off { color: #838383; border-color: #BFBFBF; background: #F4F4F4; }
+  .wpf .tabs { border: 1px solid #ACACAC; border-top: none; position: relative; }
+  .wpf .tabstrip { display: flex; border-bottom: 1px solid #ACACAC; margin: 0 -1px; padding-left: 2px; }
+  .wpf .tabstrip span { padding: 4px 12px; border: 1px solid #ACACAC; border-bottom: none; margin-right: -1px; background: linear-gradient(#F0F0F0, #E5E5E5); margin-top: 2px; }
+  .wpf .tabstrip span.on { background: #fff; margin: 0 -1px -1px -2px; padding: 5px 14px 7px; position: relative; z-index: 1; }
+  .wpf .page { padding: 12px 18px 18px; }
+  .wpf h4 { font-size: 16px; font-weight: 600; margin: 16px 0 6px; }
+  .wpf h4:first-child { margin-top: 4px; }
+  .wpf .note { color: #808080; font-size: 12px; margin: 0 0 8px; line-height: 1.35; }
+  .wpf .row { display: grid; grid-template-columns: 230px 1fr; align-items: center; margin: 4px 0; }
+  .wpf .chk { margin: 5px 0; display: flex; align-items: center; gap: 6px; }
+  .wpf .chk::before { content: ''; width: 11px; height: 11px; border: 1px solid #333; background: #fff; display: inline-block; }
+  .wpf .chk.on::before { content: '✓'; font-size: 11px; line-height: 11px; text-align: center; color: #212121; }
+  .wpf .slider { position: relative; height: 18px; display: flex; align-items: center; }
+  .wpf .slider::before { content: ''; position: absolute; left: 0; right: 60px; height: 2px; background: #E7EAEA; border: 1px solid #D6D6D6; }
+  .wpf .slider s { position: absolute; width: 9px; height: 16px; background: #0078D4; border-radius: 1px; }
+  .wpf .slider em { position: absolute; right: 0; width: 56px; text-align: right; font-style: normal; }
+  .wpf .status { margin: 4px 0 8px; line-height: 1.4; }
 </style>
 </head>
 <body>
@@ -468,6 +505,51 @@ if (view === 'hero') {
     theme: 'Fluent Dark', S: 72, SP: 12, zoomFactor: 1.35, edgeGap: 14,
     items: [{ widget: 'clock' }, { widget: 'cpucombo' }, { widget: 'gpucombo' }, { widget: 'ram' }, { widget: 'cputemp' }, { widget: 'net' }, { widget: 'kill' }, { widget: 'killed' }],
     stretch: true, hoverIndex: 1, hoverLabel: 'CPU – 8-Core Processor\nUsage  34%\nTemperature  58°C',
+  });
+} else if (view === 'settings') {
+  const s = stage(1280, 660, 'wall-teal');
+  const win = (left, top, w, h, body) => {
+    const el = document.createElement('div');
+    el.className = 'wpf';
+    Object.assign(el.style, { left: left + 'px', top: top + 'px', width: w + 'px', height: h + 'px' });
+    el.innerHTML = `<div class="tb">WinDock Settings<i>–□✕</i></div><div class="client">${body}</div>`;
+    s.appendChild(el);
+  };
+  const tabs = on => `<div class="tabstrip">${['General', 'Behavior', 'Appearance', 'Items', 'Widgets', 'About']
+    .map(t => `<span class="${t === on ? 'on' : ''}">${t}</span>`).join('')}</div>`;
+  const slider = (frac, val) => `<div class="slider"><s style="left:calc((100% - 69px) * ${frac})"></s><em>${val}</em></div>`;
+  // Left: the dock picker open on the General tab of the top dock.
+  win(40, 28, 590, 500, `
+    <div class="pick"><b>Dock</b>
+      <div class="combo">Top dock<div class="menu"><div>Main dock</div><div class="sel">Top dock</div></div></div>
+      <span class="btn">New dock</span><span class="btn">Remove dock</span></div>
+    <div class="tabs">${tabs('General')}<div class="page">
+      <h4>Startup</h4><div class="chk on">Start WinDock when I sign in</div>
+      <h4>Position</h4>
+      <div class="row"><span>Monitor</span><span class="combo wide">Primary monitor</span></div>
+      <div class="row"><span>Screen edge</span><span class="combo wide">Top</span></div>
+      <div class="row"><span>Offset from centre (%)</span>${slider(0.5, '0')}</div>
+      <div class="row"><span>Gap from screen edge</span>${slider(0.1, '6')}</div>
+      <h4>Backup</h4>
+      <div><span class="btn">Export all docks…</span><span class="btn">Import…</span><span class="btn">Reset this dock to defaults</span></div>
+      <div class="note">Export saves every dock, with its items and settings, and the custom themes they use, in one file. Importing it replaces all docks.</div>
+    </div></div>`);
+  // Right: the sensor service on the Widgets tab.
+  win(650, 78, 590, 450, `
+    <div class="pick"><b>Dock</b><div class="combo">Main dock</div>
+      <span class="btn">New dock</span><span class="btn off">Remove dock</span></div>
+    <div class="tabs">${tabs('Widgets')}<div class="page">
+      <h4>Hardware sensors</h4>
+      <div class="status">Sensors running (service 0.8.2). CPU 58°C, GPU 71°C, memory 41°C.</div>
+      <div><span class="btn off">Sensor service installed</span><span class="btn">Remove sensor service…</span><span class="btn off">PawnIO driver installed</span></div>
+      <div class="note">CPU, GPU and memory temperatures need administrator rights to read, so they come from a small sensor service (WinDockSensors.exe) installed in Program Files and started with Windows. WinDock itself always runs with your normal rights. Installing, updating or removing the service asks for administrator permission once.</div>
+      <h4>Units</h4>
+      <div class="chk">Show temperatures in °F</div>
+      <div class="chk">Show network speed in bits per second (Mb/s)</div>
+    </div></div>`);
+  drawDock(s, {
+    theme: 'Fluent Dark', S: 44, edgeGap: 8,
+    items: [APPS[0], APPS[1], APPS[2], APPS[4], APPS[5], { sep: true }, STACK, { sep: true }, { widget: 'clock' }, { widget: 'cpucombo' }, { widget: 'gpucombo' }, { widget: 'ram' }],
   });
 }
 document.body.dataset.ready = '1';

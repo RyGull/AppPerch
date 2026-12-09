@@ -18,6 +18,12 @@ A modern, customisable application dock for Windows 10 and 11, inspired by Rocke
 ![Widgets: clock, CPU and GPU usage with temperature, RAM, CPU temperature, network speed and the network kill switch (live and killed)](docs/images/widgets.png)
 </details>
 
+<details open>
+<summary><b>Settings</b></summary>
+
+![One Settings window for every dock: the dock picker switching between the main and top docks on the General tab, and the sensor service status on the Widgets tab](docs/images/settings.png)
+</details>
+
 <sub>Images are mockups drawn from WinDock's rendering code (`docs/mockups`). App icons are generic placeholders; WinDock shows your real app icons.</sub>
 
 ## Features

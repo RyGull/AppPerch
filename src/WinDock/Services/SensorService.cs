@@ -64,6 +64,7 @@ public static class SensorService
                 3 => "This copy of WinDock doesn't include the sensor service.",
                 4 => "The sensor service couldn't be copied to Program Files. If it's running, try again in a moment.",
                 5 => "The sensor service's scheduled task couldn't be registered.",
+                6 => "Installing the sensor service failed. The details are in the log (General → Backup → Open data folder).",
                 _ => $"Installing the sensor service failed (code {p.ExitCode}). See the log.",
             };
         }
@@ -116,10 +117,31 @@ public static class SensorService
     /// </summary>
     public static int InstallElevated()
     {
+        try
+        {
+            return Install();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Sensor service install failed: " + ex);
+            return 6;
+        }
+    }
+
+    private static int Install()
+    {
         if (!Elevation.IsElevated) return 2;
         Elevation.RestrictDllSearch();
         // The old admin task replaced the Run key for start-at-sign-in; put the Run key back.
-        if (Elevation.DeleteLegacyAdminTask()) StartupService.SetRunKey(true);
+        // Cleanup only: it must never stop the install.
+        try
+        {
+            if (Elevation.DeleteLegacyAdminTask()) StartupService.SetRunKey(true);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Couldn't check for the old administrator-mode task: " + ex.Message);
+        }
 
         using var res = Assembly.GetExecutingAssembly().GetManifestResourceStream(ResourceName);
         if (res == null) return 3;

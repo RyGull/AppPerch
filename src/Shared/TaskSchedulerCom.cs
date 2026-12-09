@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Runtime.InteropServices;
 
 namespace WinDock.Sensors;
@@ -27,13 +28,11 @@ public static class TaskSchedulerCom
         {
             return Connect().GetFolder("\\").GetTask(name);
         }
-        catch (COMException)
+        // A missing task comes back as HRESULT 0x80070002, which .NET turns into FileNotFoundException
+        // (a missing folder: 0x80070003, DirectoryNotFoundException), not COMException.
+        catch (Exception ex) when (ex is COMException or FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException)
         {
             return null; // not found, or not readable by this user
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return null;
         }
     }
 
