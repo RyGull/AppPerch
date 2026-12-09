@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace AppPerch.Models;
 
@@ -17,6 +18,10 @@ public sealed class DockBackup
 
     /// <summary>Marks the file as a full backup and gives its format version.</summary>
     public int AppPerchBackup { get; set; } = CurrentFormat;
+
+    /// <summary>The same marker in backups exported by WinDock, AppPerch's name before 1.0. Read only.</summary>
+    [JsonPropertyName("WinDockBackup")]
+    public int? LegacyMarker { get; set; }
     public string? AppVersion { get; set; }
     public DateTime Exported { get; set; }
     public List<DockSettings> Docks { get; set; } = new();
@@ -45,12 +50,18 @@ public sealed class DockBackup
         using (var doc = JsonDocument.Parse(json))
         {
             bool isBackup = doc.RootElement.ValueKind == JsonValueKind.Object
-                && doc.RootElement.EnumerateObject().Any(p => p.Name.Equals(nameof(AppPerchBackup), StringComparison.OrdinalIgnoreCase));
+                && doc.RootElement.EnumerateObject().Any(p => p.Name.Equals(nameof(AppPerchBackup), StringComparison.OrdinalIgnoreCase)
+                                                           || p.Name.Equals("WinDockBackup", StringComparison.OrdinalIgnoreCase));
             if (!isBackup)
                 return (null, JsonSerializer.Deserialize<DockSettings>(json, DockSettings.JsonOptions) ?? throw new InvalidDataException("Empty file"));
         }
 
         var b = JsonSerializer.Deserialize<DockBackup>(json, DockSettings.JsonOptions) ?? throw new InvalidDataException("Empty file");
+        if (b.LegacyMarker is int legacy)
+        {
+            b.AppPerchBackup = legacy;
+            b.LegacyMarker = null;
+        }
         if (b.AppPerchBackup > CurrentFormat)
             throw new InvalidDataException($"This backup is from a newer AppPerch ({b.AppVersion}). Update AppPerch to import it.");
         if (b.Docks.Count == 0) throw new InvalidDataException("The backup has no docks.");

@@ -3,6 +3,11 @@
 All notable changes to AppPerch (called WinDock before 1.0) are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/AppPerch/AppPerch.csproj` (`<Version>`) must match the newest entry below.
 
+## [1.0.2] - 2026-12-09
+
+### Fixed
+- **Backups exported by WinDock import as full backups** (all docks and themes). AppPerch only recognised its own backup marker, so a WinDock export was taken for a single dock's settings file.
+
 ## [1.0.1] - 2026-12-09
 
 ### Changed
