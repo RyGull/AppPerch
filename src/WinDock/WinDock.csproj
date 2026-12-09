@@ -11,7 +11,7 @@
     <RootNamespace>WinDock</RootNamespace>
     <AssemblyName>WinDock</AssemblyName>
     <Product>WinDock</Product>
-    <Version>0.6.2</Version>
+    <Version>0.6.3</Version>
     <ApplicationIcon>Assets\WinDock.ico</ApplicationIcon>
     <Company>WinDock</Company>
     <Copyright>Copyright (c) 2026 RyGull. MIT License.</Copyright>
@@ -20,6 +20,8 @@
     <StartupObject>WinDock.Program</StartupObject>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- No DOTNET_STARTUP_HOOKS: a user environment variable must not be able to load code into WinDock. -->
+    <StartupHookSupport>false</StartupHookSupport>
   </PropertyGroup>
 
   <!-- Self-contained single file: bundle WPF's native DLLs and compress. (Setting these for a

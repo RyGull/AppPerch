@@ -282,7 +282,7 @@ public sealed partial class DockWindow
         {
             if (item.KillSwitchDisabled is { Count: > 0 } killed)
             {
-                if (await NetworkKillSwitch.SetEnabledAsync(killed, enable: true))
+                if ((await NetworkKillSwitch.SetEnabledAsync(killed, enable: true)).ok)
                 {
                     item.KillSwitchDisabled = null;
                     SaveAndRebuild();
@@ -297,11 +297,14 @@ public sealed partial class DockWindow
                     MessageBox.Show("No enabled Ethernet" + (item.KillSwitchWifi ? " or Wi-Fi" : "") + " adapters were found to disable.", "WinDock");
                     return;
                 }
-                if (await NetworkKillSwitch.SetEnabledAsync(targets, enable: false))
+                var (ok, switched) = await NetworkKillSwitch.SetEnabledAsync(targets, enable: false);
+                if (ok && switched.Count > 0)
                 {
-                    item.KillSwitchDisabled = targets;
+                    item.KillSwitchDisabled = switched;
                     SaveAndRebuild();
                 }
+                else if (ok)
+                    MessageBox.Show("None of the adapters could be disabled safely. See the log for details.", "WinDock");
             }
         }
         finally
@@ -558,6 +561,8 @@ public sealed partial class DockWindow
                 var sb = new System.Text.StringBuilder((int)len + 1);
                 NativeMethods.DragQueryFile(hDrop, i, sb, (uint)sb.Capacity);
                 var f = sb.ToString();
+                // WM_DROPFILES is let through from normal-rights processes, so any of them can send one: only take real paths.
+                if (f.IndexOf('"') >= 0 || !(File.Exists(f) || Directory.Exists(f))) continue;
                 dropped.Add(new ShellDropItem(f, Path.GetFileNameWithoutExtension(f.TrimEnd('\\')), true));
             }
             NativeMethods.DragQueryPoint(hDrop, out var pt);

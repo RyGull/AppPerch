@@ -3,6 +3,15 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [0.6.3] - 2026-12-09
+
+### Security
+- **Network kill switch: command injection fixed.** Adapter names saved in the settings file went into a `cmd.exe` command line. cmd expands `%VAR%` even inside quotes, so a crafted name plus a user environment variable could run commands with administrator rights when restoring the network. The kill switch now only switches adapters Windows currently lists, by their real names, and skips any name with characters cmd treats specially.
+- **An elevated dock no longer starts apps as administrator by accident.** If WinDock is running as administrator and can't hand a launch to Explorer (Explorer crashed or is restarting), it used to start the app with administrator rights. It now refuses and tells you. Items set to *Always run as administrator* are unchanged.
+- **Forged file drops are ignored.** In admin mode, any program can send the dock a file drop. Dropped paths that don't exist, or that contain a quote, are now discarded, so a fake drop can't add arguments to an app it's dropped on.
+- **.NET startup hooks are disabled.** A `DOTNET_STARTUP_HOOKS` environment variable can no longer load code into WinDock.
+- **Narrower rights on the single-instance mutex and activation event.** An elevated dock now only lets normal-rights programs wait on and signal them, instead of also changing their permissions or owner.
+
 ## [0.6.2] - 2026-12-08
 
 ### Changed

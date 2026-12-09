@@ -56,11 +56,13 @@ public static class Elevation
 
     /// <summary>
     /// Objects created by an elevated process get a High integrity label, which stops normal-rights
-    /// processes from writing to them (no-write-up). Relabel to Medium and allow interactive users.
+    /// processes from writing to them (no-write-up). Relabel to Medium and let interactive users wait on
+    /// and signal them (SYNCHRONIZE | MUTANT_QUERY_STATE | EVENT_MODIFY_STATE), nothing more: no
+    /// WRITE_DAC, WRITE_OWNER or DELETE.
     /// </summary>
     public static void AllowMediumIntegrityAccess(SafeHandle handle)
     {
-        const string sddl = "D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x1F0003;;;IU)S:(ML;;NW;;;ME)";
+        const string sddl = "D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x100003;;;IU)S:(ML;;NW;;;ME)";
         const uint DACL_SECURITY_INFORMATION = 0x4, LABEL_SECURITY_INFORMATION = 0x10;
         if (!ConvertStringSecurityDescriptorToSecurityDescriptor(sddl, 1, out IntPtr sd, out _)) return;
         try

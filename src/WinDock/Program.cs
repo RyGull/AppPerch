@@ -26,9 +26,21 @@ public static class Program
         }
         catch (UnauthorizedAccessException)
         {
-            // Created by an elevated instance whose security we can't open for full access: one is running.
-            SignalRunningInstance();
-            return 0;
+            // Created by an elevated instance, which only lets normal-rights processes wait on it and signal it.
+            if (!relaunch)
+            {
+                SignalRunningInstance();
+                return 0;
+            }
+            // Leaving admin mode: wait for the elevated instance to exit, then own its mutex.
+            if (!Mutex.TryOpenExisting(MutexName, out var existing))
+            {
+                SignalRunningInstance();
+                return 0;
+            }
+            mutex = existing;
+            try { first = mutex.WaitOne(TimeSpan.FromSeconds(15)); }
+            catch (AbandonedMutexException) { first = true; }
         }
 
         using (mutex)

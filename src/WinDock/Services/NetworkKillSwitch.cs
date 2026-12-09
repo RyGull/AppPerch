@@ -61,15 +61,33 @@ public static class NetworkKillSwitch
         return list.Where(a => a.Name.Length > 0).OrderBy(a => a.IsWifi).ThenBy(a => a.Name).ToList();
     }
 
+    // cmd.exe expands %VAR% (and !VAR!) even inside quotes, and an expansion can carry a quote that ends
+    // the quoted name early. Adapter names with any of these characters are not switched.
+    private static readonly char[] CmdUnsafe = { '"', '%', '!', '^', '&', '|', '<', '>', '\r', '\n' };
+
     /// <summary>
-    /// Enables or disables adapters by name. Returns false if the UAC prompt was declined or netsh failed.
+    /// Enables or disables adapters by name. Only names of physical adapters Windows lists right now are
+    /// used: the stored list in the settings file is never passed to cmd.exe as-is. Returns false if the
+    /// UAC prompt was declined or netsh failed. On success, the returned list holds the adapters
+    /// that were switched.
     /// </summary>
-    public static async Task<bool> SetEnabledAsync(IReadOnlyCollection<string> names, bool enable)
+    public static async Task<(bool ok, List<string> switched)> SetEnabledAsync(IReadOnlyCollection<string> names, bool enable)
     {
-        if (names.Count == 0) return true;
+        if (names.Count == 0) return (true, new List<string>());
+        var live = await Task.Run(ListPhysical);
+        var valid = new List<string>();
+        foreach (var n in names)
+        {
+            var match = live.FirstOrDefault(a => string.Equals(a.Name, n, StringComparison.OrdinalIgnoreCase));
+            if (match == null) Log.Write($"Kill switch: adapter '{n}' no longer exists; skipped.");
+            else if (match.Name.IndexOfAny(CmdUnsafe) >= 0) Log.Write($"Kill switch: adapter '{match.Name}' has characters cmd.exe can't take safely; skipped.");
+            else valid.Add(match.Name);
+        }
+        if (valid.Count == 0) return (true, valid);
+
         string state = enable ? "enabled" : "disabled";
         // netsh keywords aren't localized; adapter names are quoted (they often contain spaces).
-        string commands = string.Join(" & ", names.Select(n => $"netsh interface set interface name=\"{n.Replace("\"", "")}\" admin={state}"));
+        string commands = string.Join(" & ", valid.Select(n => $"netsh interface set interface name=\"{n}\" admin={state}"));
         try
         {
             var psi = new ProcessStartInfo("cmd.exe", "/c " + commands)
@@ -80,18 +98,18 @@ public static class NetworkKillSwitch
             };
             if (!Elevation.IsElevated) psi.Verb = "runas"; // one UAC prompt for the whole batch
             using var p = Process.Start(psi);
-            if (p == null) return false;
+            if (p == null) return (false, valid);
             await p.WaitForExitAsync();
-            return p.ExitCode == 0;
+            return (p.ExitCode == 0, valid);
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
-            return false; // UAC declined
+            return (false, valid); // UAC declined
         }
         catch (Exception ex)
         {
             Log.Write("Kill switch failed: " + ex.Message);
-            return false;
+            return (false, valid);
         }
     }
 }
