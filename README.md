@@ -2,7 +2,7 @@
 
 # AppPerch
 
-A modern, customisable application dock for Windows 10 and 11, inspired by RocketDock and rebuilt on .NET 10 / WPF. Formerly WinDock.
+A modern, customisable application dock for Windows 10 and 11, inspired by RocketDock and rebuilt on .NET 10 / WPF.
 
 AppPerch is an independent project, written from scratch. It isn't affiliated with Punk Labs or RocketDock, or with Microsoft.
 

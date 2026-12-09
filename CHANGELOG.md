@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to AppPerch (called WinDock before 1.0) are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
+All notable changes to AppPerch are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/AppPerch/AppPerch.csproj` (`<Version>`) must match the newest entry below.
 
 ## [1.0.2] - 2026-12-09
