@@ -17,13 +17,23 @@ using WinDock.Services;
 
 namespace WinDock.UI;
 
-/// <summary>Settings UI. Every change applies live (debounced) and is saved immediately.</summary>
+/// <summary>
+/// Settings UI, one window for every dock: the picker at the top chooses which dock the tabs edit.
+/// App-wide options (start at sign-in, sensors) show whichever dock is picked. Every change applies live
+/// (debounced) and is saved immediately.
+/// </summary>
 public sealed class SettingsWindow : Window
 {
-    private readonly DockSettings _s;
-    private readonly DockWindow _dock;
+    private DockSettings _s = null!;
+    private DockWindow _dock = null!;
     private readonly DispatcherTimer _applyTimer;
     private readonly TabControl _tabs = new();
+    private readonly ComboBox _dockPicker = new() { MinWidth = 260, Margin = new Thickness(8, 0, 8, 0), VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly Button _removeDock;
+    private bool _pickerLoading;
+
+    /// <summary>Timers started by the current dock's pages; stopped when another dock is shown.</summary>
+    private readonly List<DispatcherTimer> _pageTimers = new();
     private ListBox? _itemList;
     private ContentControl? _itemEditor;
     private ContentControl? _themeEditorHost;
@@ -32,11 +42,9 @@ public sealed class SettingsWindow : Window
 
     private static readonly Brush Subtle = new SolidColorBrush(Color.FromArgb(0x99, 0x80, 0x80, 0x80));
 
-    public SettingsWindow(DockSettings settings, DockWindow dock)
+    public SettingsWindow(DockWindow dock)
     {
-        _s = settings;
-        _dock = dock;
-        Title = $"WinDock Settings – {settings.DisplayName}";
+        Title = "WinDock Settings";
         Width = 820;
         Height = 680;
         MinWidth = 640;
@@ -46,24 +54,109 @@ public sealed class SettingsWindow : Window
         FontSize = 13;
 
         _applyTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(160) };
-        _applyTimer.Tick += (_, _) =>
+        _applyTimer.Tick += (_, _) => SaveNow();
+
+        _dockPicker.SelectionChanged += (_, _) =>
         {
-            _applyTimer.Stop();
-            try { _s.Save(); } catch (Exception ex) { Log.Write("Save failed: " + ex.Message); }
-            _dock.ApplySettings();
-            RefreshItemList(keepSelection: true);
+            if (!_pickerLoading && _dockPicker.SelectedItem is ComboBoxItem { Tag: DockWindow d }) ShowDock(d);
         };
+        _removeDock = Btn("Remove dock", () => App.Instance.RemoveDock(_dock));
+        var bar = new DockPanel { Margin = new Thickness(0, 0, 0, 8), LastChildFill = false };
+        var label = new TextBlock { Text = "Dock", VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold };
+        var add = Btn("New dock", () => App.Instance.AddDock(null, _s.MonitorIndex));
+        foreach (var el in new UIElement[] { label, _dockPicker, add, _removeDock })
+        {
+            DockPanel.SetDock(el, System.Windows.Controls.Dock.Left);
+            bar.Children.Add(el);
+        }
+        DockPanel.SetDock(bar, System.Windows.Controls.Dock.Top);
 
         _tabs.Padding = new Thickness(0);
+        var root = new DockPanel();
+        root.Children.Add(bar);
+        root.Children.Add(_tabs);
+        Content = new Border { Padding = new Thickness(10), Child = root };
+
+        ShowDock(dock);
+        SourceInitialized += (_, _) => ApplyWindowChrome();
+        Closed += (_, _) =>
+        {
+            SaveNow();
+            StopPageTimers();
+        };
+    }
+
+    /// <summary>The dock the tabs are editing.</summary>
+    public DockWindow CurrentDock => _dock;
+
+    /// <summary>Shows another dock's settings (saving any pending change first). Keeps the selected tab.</summary>
+    public void ShowDock(DockWindow dock, bool force = false)
+    {
+        if (!force && _dock == dock && _tabs.Items.Count > 0)
+        {
+            RefreshDockPicker();
+            return;
+        }
+        SaveNow();
+        StopPageTimers();
+        int tab = Math.Max(0, _tabs.SelectedIndex);
+        _dock = dock;
+        _s = dock.Settings;
+
+        _tabs.Items.Clear();
         _tabs.Items.Add(Tab("General", BuildGeneral()));
         _tabs.Items.Add(Tab("Behavior", BuildBehavior()));
         _tabs.Items.Add(Tab("Appearance", BuildAppearance()));
         _tabs.Items.Add(Tab("Items", BuildItems()));
         _tabs.Items.Add(Tab("Widgets", BuildWidgets()));
         _tabs.Items.Add(Tab("About", BuildAbout()));
-        Content = new Border { Padding = new Thickness(10), Child = _tabs };
+        _tabs.SelectedIndex = Math.Min(tab, _tabs.Items.Count - 1);
+        RefreshDockPicker();
+    }
 
-        SourceInitialized += (_, _) => ApplyWindowChrome();
+    /// <summary>Docks were added, removed or replaced: refresh the picker, and move off a dock that's gone.</summary>
+    public void OnDocksChanged()
+    {
+        var docks = App.Instance.Docks;
+        if (!docks.Contains(_dock)) ShowDock(docks.First(d => d.Settings.IsPrimary), force: true);
+        else if (_dock.Settings != _s) ShowDock(_dock, force: true); // settings object replaced (import)
+        else RefreshDockPicker();
+    }
+
+    private void RefreshDockPicker()
+    {
+        _pickerLoading = true;
+        _dockPicker.Items.Clear();
+        var docks = App.Instance.Docks.OrderByDescending(d => d.Settings.IsPrimary).ToList();
+        var names = docks.Select(d => d.Settings.DisplayName).ToList();
+        for (int i = 0; i < docks.Count; i++)
+        {
+            // Two extra docks on the same edge and monitor would read the same: number them.
+            string name = names.Count(n => n == names[i]) > 1 ? $"{names[i]} #{names.Take(i + 1).Count(n => n == names[i])}" : names[i];
+            var item = new ComboBoxItem { Content = name, Tag = docks[i] };
+            _dockPicker.Items.Add(item);
+            if (docks[i] == _dock) _dockPicker.SelectedItem = item;
+        }
+        _removeDock.IsEnabled = !_s.IsPrimary;
+        _removeDock.ToolTip = _s.IsPrimary ? "The main dock can't be removed." : null;
+        _pickerLoading = false;
+    }
+
+    /// <summary>Saves and applies a pending change now instead of after the debounce.</summary>
+    private void SaveNow()
+    {
+        if (!_applyTimer.IsEnabled) return;
+        _applyTimer.Stop();
+        try { _s.Save(); } catch (Exception ex) { Log.Write("Save failed: " + ex.Message); }
+        _dock.ApplySettings();
+        RefreshItemList(keepSelection: true);
+        RefreshDockPicker(); // the edge or monitor may have changed the dock's name
+    }
+
+    private void StopPageTimers()
+    {
+        foreach (var t in _pageTimers) t.Stop();
+        _pageTimers.Clear();
     }
 
     private void ApplyWindowChrome()
@@ -261,13 +354,6 @@ public sealed class SettingsWindow : Window
             }),
             SliderRow("Bring-to-front delay (ms)", 0, 3000, 50, () => _s.RaiseDelayMs, v => _s.RaiseDelayMs = (int)v),
             Note("How long the cursor has to rest on the dock before it comes to the front. Moving off the dock resets it."),
-            Header("Docks"),
-            Note(_s.IsPrimary
-                ? "This is the main dock. It also holds the app-wide options (start at sign-in)."
-                : "This is an extra dock with its own items and settings."),
-            Buttons(
-                Btn("New dock", () => App.Instance.AddDock(null, _s.MonitorIndex)),
-                Btn("Remove this dock", () => App.Instance.RemoveDock(_dock))),
             Header("Keyboard"),
             TextRow("Show / hide hotkey", () => _s.ToggleHotkey, v => _s.ToggleHotkey = v,
                 "e.g. Ctrl+Alt+D, Win+Shift+Space. Leave empty to disable."),
@@ -276,44 +362,66 @@ public sealed class SettingsWindow : Window
             Check("Lock items (prevent dragging, adding and removing)", () => _s.LockItems, v => _s.LockItems = v),
             Header("Backup"),
             Buttons(
-                Btn("Export settings…", ExportSettings),
-                Btn("Import settings…", ImportSettings),
-                Btn("Reset to defaults", ResetSettings),
-                Btn("Open data folder", () => AppLauncher.Open(DockSettings.DataDirectory))));
+                Btn("Export all docks…", ExportSettings),
+                Btn("Import…", ImportSettings),
+                Btn("Reset this dock to defaults", ResetSettings),
+                Btn("Open data folder", () => AppLauncher.Open(DockSettings.DataDirectory))),
+            Note("Export saves every dock, with its items and settings, and the custom themes they use, in one file. " +
+                 "Importing it replaces all docks. A file exported by WinDock before 0.8 holds one dock and replaces the dock picked above. " +
+                 "Custom icon images aren't included."));
     }
 
     private void ExportSettings()
     {
-        var dlg = new SaveFileDialog { Filter = "WinDock settings (*.json)|*.json", FileName = "windock-settings.json" };
+        SaveNow();
+        var dlg = new SaveFileDialog { Filter = "WinDock backup (*.json)|*.json", FileName = $"windock-backup-{DateTime.Now:yyyy-MM-dd}.json" };
         if (dlg.ShowDialog(this) != true) return;
-        File.WriteAllText(dlg.FileName, JsonSerializer.Serialize(_s, DockSettings.JsonOptions));
+        try
+        {
+            DockBackup.Create(App.Instance.Docks.Select(d => d.Settings), App.VersionString).Write(dlg.FileName);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Couldn't export:\n" + ex.Message, "WinDock", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void ImportSettings()
     {
-        var dlg = new OpenFileDialog { Filter = "WinDock settings (*.json)|*.json" };
+        var dlg = new OpenFileDialog { Filter = "WinDock backup or settings (*.json)|*.json" };
         if (dlg.ShowDialog(this) != true) return;
         try
         {
-            var s = JsonSerializer.Deserialize<DockSettings>(File.ReadAllText(dlg.FileName), DockSettings.JsonOptions)
-                    ?? throw new InvalidDataException("Empty file");
-            App.Instance.ReplaceSettings(_dock, s);
-            Close();
-            App.Instance.ShowSettings(_dock);
+            SaveNow();
+            var (backup, single) = DockBackup.Read(dlg.FileName);
+            if (backup != null)
+            {
+                int now = App.Instance.Docks.Count, then = backup.Docks.Count;
+                string msg = $"Replace all {now} dock{(now == 1 ? "" : "s")} with the {then} dock{(then == 1 ? "" : "s")} in this backup?";
+                if (backup.Themes.Count > 0) msg += $"\n\nIts custom themes ({string.Join(", ", backup.Themes.Select(t => t.Name))}) are saved too, replacing themes with the same name.";
+                if (MessageBox.Show(this, msg, "WinDock", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                App.Instance.ReplaceAllDocks(backup);
+            }
+            else
+            {
+                if (MessageBox.Show(this, $"This file holds a single dock's settings. Replace the {_s.DisplayName} with it?",
+                        "WinDock", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                App.Instance.ReplaceSettings(_dock, single!);
+                ShowDock(_dock, force: true);
+            }
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Couldn't import settings:\n" + ex.Message, "WinDock", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, "Couldn't import:\n" + ex.Message, "WinDock", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
     private void ResetSettings()
     {
-        if (MessageBox.Show(this, "Reset all settings and items to defaults?", "WinDock", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (MessageBox.Show(this, $"Reset the {_s.DisplayName}'s settings and items to defaults?", "WinDock", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             return;
         App.Instance.ReplaceSettings(_dock, _s.IsPrimary ? DockSettings.CreateDefault() : DockSettings.CreateExtraDock(_s.Edge, _s.MonitorIndex));
-        Close();
-        App.Instance.ShowSettings(_dock);
+        ShowDock(_dock, force: true);
     }
 
     // ---------------------------------------------------------------- Behavior
@@ -610,7 +718,7 @@ public sealed class SettingsWindow : Window
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         timer.Tick += (_, _) => UpdateSensorStatus();
         timer.Start();
-        Closed += (_, _) => timer.Stop();
+        _pageTimers.Add(timer);
 
         return Page(
             Header("Hardware sensors"),

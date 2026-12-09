@@ -3,6 +3,14 @@
 All notable changes to WinDock are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/WinDock/WinDock.csproj` (`<Version>`) must match the newest entry below.
 
+## [0.8.0] - 2026-12-09
+
+### Changed
+- **One Settings window for all docks.** Pick the dock to edit from the list at the top of Settings. *New dock* and *Remove dock* are next to it. Start at sign-in and the sensor service apply to all docks, whichever one is picked. Right-clicking a dock and choosing Settings opens the same window on that dock, and the tray menu has a single *Settings…* entry.
+- **Export saves all docks.** *Export all docks…* (Settings → General → Backup) writes one file with every dock's items and settings, plus the custom themes they use. Importing it replaces all docks after asking. Custom icon images aren't included; they stay in `%APPDATA%\WinDock\Icons`.
+  - Files exported by older versions hold one dock. They can still be imported and replace the dock picked at the top.
+- *Reset to defaults* is now *Reset this dock to defaults* and only affects the picked dock, as before.
+
 ## [0.7.0] - 2026-12-09
 
 ### Security

@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -15,7 +16,7 @@ namespace WinDock;
 public sealed class App : Application
 {
     private readonly List<DockWindow> _docks = new();
-    private readonly Dictionary<DockWindow, SettingsWindow> _settingsWindows = new();
+    private SettingsWindow? _settingsWindow;
     private Forms.NotifyIcon? _tray;
 
     /// <summary>The main dock's settings, which also hold the app-wide options (start at sign-in).</summary>
@@ -128,11 +129,41 @@ public sealed class App : Application
         }
         if (MessageBox.Show($"Remove the {dock.Settings.DisplayName} and its items?", "WinDock",
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-        if (_settingsWindows.TryGetValue(dock, out var w)) w.Close();
+        CloseDock(dock);
+        _settingsWindow?.OnDocksChanged();
+    }
+
+    private void CloseDock(DockWindow dock)
+    {
         _docks.Remove(dock);
         dock.Cleanup();
         dock.Close();
         dock.Settings.DeleteFile();
+    }
+
+    /// <summary>
+    /// Restores a full backup: the main dock takes the backup's first dock, extra docks are replaced by the
+    /// backup's others, and its custom themes are written to the themes folder (same name = overwritten).
+    /// </summary>
+    public void ReplaceAllDocks(DockBackup backup)
+    {
+        foreach (var t in backup.Themes)
+        {
+            try { t.SaveToThemesFolder(); } catch (Exception ex) { Log.Write($"Theme '{t.Name}' not restored: {ex.Message}"); }
+        }
+
+        var main = _docks.First(d => d.Settings.IsPrimary);
+        ReplaceSettings(main, backup.Docks[0]);
+
+        foreach (var extra in _docks.Where(d => d != main).ToList()) CloseDock(extra);
+        foreach (var s in backup.Docks.Skip(1))
+        {
+            s.Normalize();
+            s.FilePath = Path.Combine(DockSettings.DocksDirectory, $"dock-{Guid.NewGuid():N}.json");
+            s.Save();
+            OpenDock(s);
+        }
+        _settingsWindow?.OnDocksChanged();
     }
 
     // ---------------------------------------------------------------- tray
@@ -166,8 +197,7 @@ public sealed class App : Application
     private void BuildTrayMenu(Forms.ContextMenuStrip menu)
     {
         menu.Items.Clear();
-        foreach (var d in _docks.ToList())
-            menu.Items.Add($"{d.Settings.DisplayName} settings…", null, (_, _) => ShowSettings(d));
+        menu.Items.Add("Settings…", null, (_, _) => ShowSettings());
         menu.Items.Add("New dock", null, (_, _) => AddDock());
         menu.Items.Add("Show / hide docks", null, (_, _) => _docks.ForEach(d => d.ToggleUserHidden()));
         menu.Items.Add("Open data folder", null, (_, _) => AppLauncher.Open(DockSettings.DataDirectory));
@@ -178,21 +208,27 @@ public sealed class App : Application
 
     // ---------------------------------------------------------------- settings
 
-    /// <summary>Opens the settings window for a dock (the main dock by default).</summary>
+    /// <summary>
+    /// Opens the settings window (there is one for all docks) on the given dock. Without a dock it keeps
+    /// the dock already shown, or opens on the main dock.
+    /// </summary>
     public void ShowSettings(DockWindow? dock = null, string? selectItemId = null, string? tab = null)
     {
-        dock ??= _docks.FirstOrDefault();
+        var w = _settingsWindow;
+        dock ??= w != null ? w.CurrentDock : _docks.FirstOrDefault(d => d.Settings.IsPrimary) ?? _docks.FirstOrDefault();
         if (dock == null) return;
-        if (!_settingsWindows.TryGetValue(dock, out var w) || !w.IsLoaded)
+        if (w == null)
         {
-            w = new SettingsWindow(dock.Settings, dock);
-            _settingsWindows[dock] = w;
+            w = new SettingsWindow(dock);
+            _settingsWindow = w;
             w.Closed += (_, _) =>
             {
-                if (_settingsWindows.TryGetValue(dock, out var cur) && cur == w) _settingsWindows.Remove(dock);
+                if (_settingsWindow == w) _settingsWindow = null;
             };
             w.Show();
         }
+        else
+            w.ShowDock(dock);
         if (selectItemId != null) w.SelectItem(selectItemId);
         if (tab != null) w.SelectTab(tab);
         if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
