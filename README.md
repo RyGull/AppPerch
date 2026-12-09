@@ -1,10 +1,10 @@
+<p align="center"><img src="src/AppPerch/Assets/AppPerch.png" width="160" alt="AppPerch icon: a bluebird perched on a branch with app tiles"></p>
+
 # AppPerch
 
 A modern, customisable application dock for Windows 10 and 11, inspired by RocketDock and rebuilt on .NET 10 / WPF. Formerly WinDock.
 
 AppPerch is an independent project, written from scratch. It isn't affiliated with Punk Labs or RocketDock, or with Microsoft.
-
-![icon](src/AppPerch/Assets/AppPerch.png)
 
 ![AppPerch on the bottom edge: pinned and running apps magnify under the cursor, with a Downloads stack and clock, CPU, RAM and network widgets](docs/images/dock.png)
 
@@ -60,7 +60,7 @@ Builds are not code-signed yet, so SmartScreen will warn on first run (More info
 
 ```powershell
 Get-FileHash .\AppPerch-vX.Y.Z-Setup.exe -Algorithm SHA256
-gh attestation verify .\AppPerch-vX.Y.Z-Setup.exe --repo RyGull/Windows-Dock
+gh attestation verify .\AppPerch-vX.Y.Z-Setup.exe --repo RyGull/AppPerch
 ```
 
 ## Temperatures

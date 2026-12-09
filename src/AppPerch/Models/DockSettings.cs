@@ -198,6 +198,33 @@ public sealed class DockSettings
         return s;
     }
 
+    /// <summary>
+    /// Writes AppPerch's own icon (embedded PNG) to the Icons folder for the project-page item and returns
+    /// it as an %APPDATA% path, so the item survives the profile moving. Null if it can't be written.
+    /// </summary>
+    private static string? WriteAppIcon()
+    {
+        const string name = "AppPerch.png";
+        try
+        {
+            string file = Path.Combine(IconsDirectory, name);
+            if (!File.Exists(file))
+            {
+                using var res = typeof(DockSettings).Assembly.GetManifestResourceStream(name);
+                if (res == null) return null;
+                Directory.CreateDirectory(IconsDirectory);
+                using var f = File.Create(file);
+                res.CopyTo(f);
+            }
+            return Path.Combine("%APPDATA%", "AppPerch", "Icons", name);
+        }
+        catch (Exception ex)
+        {
+            Services.Log.Write("Couldn't write the AppPerch icon: " + ex.Message);
+            return null;
+        }
+    }
+
     public void Save()
     {
         var path = FilePath ?? SettingsPath;
@@ -238,10 +265,14 @@ public sealed class DockSettings
         foreach (var i in Items) if (string.IsNullOrEmpty(i.Id)) i.Id = Guid.NewGuid().ToString("N");
     }
 
+    /// <summary>Project page, first item on a new main dock. Change it when the project gets its own website.</summary>
+    public const string ProjectUrl = "https://github.com/RyGull/AppPerch";
+
     public static DockSettings CreateDefault()
     {
         var s = new DockSettings();
         string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        s.Items.Add(new DockItem { Kind = DockItemKind.App, Target = ProjectUrl, Label = "AppPerch on GitHub", IconPath = WriteAppIcon() });
         s.Items.Add(DockItem.App(Path.Combine(win, "explorer.exe"), "File Explorer"));
         s.Items.Add(DockItem.App("ms-settings:", "Settings"));
         s.Items.Add(DockItem.App(Path.Combine(win, "System32", "notepad.exe"), "Notepad"));

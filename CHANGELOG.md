@@ -3,6 +3,13 @@
 All notable changes to AppPerch (called WinDock before 1.0) are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/AppPerch/AppPerch.csproj` (`<Version>`) must match the newest entry below.
 
+## [1.0.1] - 2026-12-09
+
+### Changed
+- **New icon:** a bluebird perched on a branch with app tiles. It's used for the app, the tray, the sensor service and the installer, and the icon file has every Windows size from 16 to 256 px.
+- **A new main dock starts with an *AppPerch on GitHub* item**, using the AppPerch icon, so the project page is one click away. Remove it like any other item. *Reset this dock to defaults* on the main dock adds it back.
+- Links point to the repository's new address, `github.com/RyGull/AppPerch`.
+
 ## [1.0.0] - 2026-12-09
 
 ### Changed
