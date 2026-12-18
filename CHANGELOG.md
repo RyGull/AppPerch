@@ -3,6 +3,11 @@
 All notable changes to AppPerch are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/AppPerch/AppPerch.csproj` (`<Version>`) must match the newest entry below.
 
+## [1.0.4] - 2026-12-18
+
+### Fixed
+- **A window covering a dock no longer makes it react.** Moving the mouse in a window that sits over a dock (Normal or Desktop layer) zoomed the icons and opened window previews as if the cursor were on the dock. The dock now only responds when it's the window under the cursor. Raise on hover and auto-hide still work through a covering window, so the screen-edge (or hover) trigger brings the dock back in front as before.
+
 ## [1.0.3] - 2026-12-09
 
 ### Changed

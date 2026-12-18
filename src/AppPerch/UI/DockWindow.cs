@@ -322,7 +322,12 @@ public sealed partial class DockWindow : Window
         if (!NativeMethods.GetCursorPos(out var pt)) return;
         var (u, v) = ScreenToUV(pt.X, pt.Y);
         bool onMonitor = _monitor.Bounds.Contains(pt.X, pt.Y);
-        bool inZone = onMonitor && IsInHoverZone(u, v);
+        bool rawInZone = onMonitor && IsInHoverZone(u, v);
+        // Only react to the cursor when the dock is the window under it. The poll reads the global cursor, so
+        // without this a window covering the dock (Normal / Desktop layer) still zoomed the icons and opened
+        // previews while the user worked in it. Auto-hide and raise-on-hover keep the raw test: the raise
+        // trigger is meant to fire through a covering window, and that's how the dock gets back in front.
+        bool inZone = rawInZone && (_hovering && _dragEntry != null || IsDockUnderCursor(pt));
 
         if (inZone != _hovering)
         {
@@ -341,11 +346,22 @@ public sealed partial class DockWindow : Window
             _lastMouseMove = Now;
             RequestFrame();
         }
-        if (inZone) _lastInZoneTime = Now;
+        if (rawInZone) _lastInZoneTime = Now;
 
         UpdatePreviewHover(inZone);
-        UpdateHideTarget(inZone, onMonitor, u, v);
-        UpdateRaise(inZone, onMonitor, u, v);
+        UpdateHideTarget(rawInZone, onMonitor, u, v);
+        UpdateRaise(rawInZone, onMonitor, u, v);
+    }
+
+    /// <summary>
+    /// The top-level window at the cursor is this dock (or its backdrop, stack or preview). WindowFromPoint
+    /// skips alpha-0 pixels of layered windows and click-through overlays, so another dock's empty area or a
+    /// transparent overlay doesn't count as covering; a real window over the shelf does.
+    /// </summary>
+    private bool IsDockUnderCursor(NativeMethods.POINT pt)
+    {
+        var root = NativeMethods.GetAncestor(NativeMethods.WindowFromPoint(pt), 2 /* GA_ROOT */);
+        return IsOwnWindow(root);
     }
 
     private bool KeepOpen => _menuOpenCount > 0 || _openStack != null || _dragEntry != null || _externalDragActive;
