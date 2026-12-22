@@ -204,7 +204,10 @@ public static partial class WidgetRenderer
         var now = s.Now;
         var culture = CultureInfo.CurrentCulture;
         var dtf = culture.DateTimeFormat;
-        p.Header(IconClock, p.Bright(p.Accent), now.ToString("dddd", culture), now.ToString("D", culture));
+        // The title is the weekday, so the date under it leaves the weekday out ("Tuesday, December 22, 2026" → "December 22, 2026").
+        string datePattern = System.Text.RegularExpressions.Regex.Replace(dtf.LongDatePattern, @"\s*dddd[,.]?\s*", " ").Trim(' ', ',');
+        if (datePattern.Length == 0) datePattern = "D";
+        p.Header(IconClock, p.Bright(p.Accent), now.ToString("dddd", culture), now.ToString(datePattern, culture));
 
         var (time, ampm) = ClockText(item, now);
         p.Big(p.Left, p.Y, time, ampm, p.Fg, 46);
@@ -458,7 +461,7 @@ public static partial class WidgetRenderer
             _font = string.IsNullOrWhiteSpace(theme.LabelFont) ? "Segoe UI Variable Text, Segoe UI" : theme.LabelFont;
             Fg = theme.LabelFg;
             var bg = theme.LabelBg;
-            Bg = Color.FromArgb(Math.Max(bg.A, (byte)0xF0), bg.R, bg.G, bg.B); // big text needs a solid card
+            Bg = Color.FromRgb(bg.R, bg.G, bg.B); // opaque: even 5% see-through lets a busy window behind show through the text
             Dim = WithAlpha(Fg, 0xA0);
             Faint = WithAlpha(Fg, 0x60);
             Line = WithAlpha(Fg, 0x24);
