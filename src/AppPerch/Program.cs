@@ -18,6 +18,9 @@ public static class Program
     /// <summary>A copy younger than this may still be starting up, so it is never treated as stuck.</summary>
     private static readonly TimeSpan StartupGrace = TimeSpan.FromSeconds(60);
 
+    /// <summary>True when this launch follows an update (the installer or a portable swap passed --updated).</summary>
+    public static bool LaunchedAfterUpdate { get; private set; }
+
     [STAThread]
     public static int Main(string[] args)
     {
@@ -28,6 +31,9 @@ public static class Program
         // The dock never runs elevated: restart with normal rights.
         if (Elevation.CanDropElevation)
             return Elevation.LeaveElevation(() => Mutex.TryOpenExisting(MutexName, out var m) && Dispose(m));
+
+        LaunchedAfterUpdate = args.Contains(UpdateService.UpdatedArg, StringComparer.OrdinalIgnoreCase);
+        WaitForReplacedInstance(args);
 
         Mutex mutex;
         bool first;
@@ -91,6 +97,30 @@ public static class Program
             Log.Write("AppPerch exited");
             try { mutex.ReleaseMutex(); } catch (ApplicationException) { }
             return code;
+        }
+    }
+
+    /// <summary>
+    /// A portable update starts the new exe while the old one is still exiting, and passes its process id.
+    /// Wait for it (up to 20 s, past the old copy's 10 s exit watchdog) so the single-instance lock is free.
+    /// </summary>
+    private static void WaitForReplacedInstance(string[] args)
+    {
+        int i = Array.FindIndex(args, a => a.Equals(UpdateService.WaitPidArg, StringComparison.OrdinalIgnoreCase));
+        if (i < 0 || i + 1 >= args.Length || !int.TryParse(args[i + 1], out int pid) || pid == Environment.ProcessId) return;
+        try
+        {
+            using var p = Process.GetProcessById(pid);
+            if (!string.Equals(p.ProcessName, Path.GetFileNameWithoutExtension(Environment.ProcessPath), StringComparison.OrdinalIgnoreCase)) return;
+            if (!p.WaitForExit(20000)) Log.Write($"Previous AppPerch (PID {pid}) still running after an update.");
+        }
+        catch (ArgumentException)
+        {
+            // Already gone.
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"Couldn't wait for the previous AppPerch (PID {pid}): {ex.Message}");
         }
     }
 

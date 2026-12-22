@@ -3,6 +3,18 @@
 All notable changes to AppPerch are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/AppPerch/AppPerch.csproj` (`<Version>`) must match the newest entry below.
 
+## [Unreleased]
+
+### Added
+- **Built-in updater.** AppPerch checks its GitHub releases a minute after it starts and once a day, and shows a notification when a new version is out. Install it from the notification, the tray menu (*Install AppPerch x.y.z…*) or Settings → About, which also has *Check for updates*, a switch to turn the checks off, and an opt-in *Install updates automatically*.
+  - Installed copies run the new installer in the background with `/S /UPDATE`. It needs no administrator rights, waits for AppPerch to close, keeps your startup, shortcut and sensor-service choices, and starts AppPerch again. Portable and framework-dependent copies replace their own exe and restart.
+  - Every download is checked before it runs: its SHA-256 must match the release's `SHA256SUMS.txt`, and that file must carry a valid signature (`SHA256SUMS.txt.sig`) from the release build's signing key, which AppPerch has built in.
+  - After an update AppPerch says so, and if the temperature sensor service is installed, points you to Settings → Widgets to update it (that step needs administrator permission, so it's never done silently).
+- Releases now include `SHA256SUMS.txt.sig`.
+
+### Fixed
+- Settings → General showed the *Startup* heading twice.
+
 ## [1.0.6] - 2026-12-22
 
 ### Fixed

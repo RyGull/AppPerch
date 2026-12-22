@@ -1,4 +1,7 @@
 ; AppPerch installer (NSIS 3). Per-user install: no admin rights required.
+; Update mode: AppPerch's updater runs this with /S /UPDATE. It waits for AppPerch to exit, replaces the files,
+; skips the optional sections (so it doesn't re-add the Run value, shortcuts or the sensor service, or ask for
+; administrator rights) and starts AppPerch again.
 ; Build:  makensis -DVERSION=0.1.0 -DSRC_EXE=path\to\AppPerch.exe -DOUT_FILE=AppPerch-Setup.exe installer/AppPerch.nsi
 
 Unicode true
@@ -38,6 +41,10 @@ VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 RyGull. MIT License."
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
+!include "FileFunc.nsh"
+!include "Sections.nsh"
+
+Var UpdateMode
 
 !define MUI_ICON   "..\src\AppPerch\Assets\AppPerch.ico"
 !define MUI_UNICON "..\src\AppPerch\Assets\AppPerch.ico"
@@ -73,8 +80,29 @@ VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 RyGull. MIT License."
   ${EndIf}
 !macroend
 
+; The updater exits AppPerch right after starting this installer. Give it time to save and close (its own exit
+; watchdog ends it after 10 seconds) before StopAppPerch forces it.
+!macro WaitForAppPerchExit
+  StrCpy $1 0
+  ${Do}
+    nsExec::Exec 'cmd /d /c tasklist /FI "IMAGENAME eq ${APP_EXE}" /NH | find /I "${APP_EXE}"'
+    Pop $0
+    ${If} $0 != 0
+      ${Break}
+    ${EndIf}
+    IntOp $1 $1 + 1
+    ${If} $1 >= 40
+      ${Break}
+    ${EndIf}
+    Sleep 500
+  ${Loop}
+!macroend
+
 Section "${APP_NAME} (required)" SecCore
   SectionIn RO
+  ${If} $UpdateMode == 1
+    !insertmacro WaitForAppPerchExit
+  ${EndIf}
   !insertmacro StopAppPerch
 
   SetOutPath "$INSTDIR"
@@ -140,6 +168,34 @@ SectionEnd
 Section /o "Desktop shortcut" SecDesktop
   CreateShortcut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
 SectionEnd
+
+Function .onInit
+  StrCpy $UpdateMode 0
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/UPDATE" $R1
+  ${IfNot} ${Errors}
+    StrCpy $UpdateMode 1
+    !insertmacro UnselectSection ${SecStartup}
+    !insertmacro UnselectSection ${SecSensors}
+    !insertmacro UnselectSection ${SecStartMenu}
+    !insertmacro UnselectSection ${SecDesktop}
+  ${EndIf}
+FunctionEnd
+
+Function .onInstSuccess
+  ${If} $UpdateMode == 1
+    Exec '"$INSTDIR\${APP_EXE}" --updated'
+  ${EndIf}
+FunctionEnd
+
+; A failed update must not leave the user without a dock: start whichever AppPerch.exe is there.
+Function .onInstFailed
+  ${If} $UpdateMode == 1
+  ${AndIf} ${FileExists} "$INSTDIR\${APP_EXE}"
+    Exec '"$INSTDIR\${APP_EXE}"'
+  ${EndIf}
+FunctionEnd
 
 Section "Uninstall"
   !insertmacro StopAppPerch

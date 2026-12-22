@@ -25,6 +25,11 @@ public sealed class App : Application
 
     public IReadOnlyList<DockWindow> Docks => _docks;
 
+    public UpdateService Updates { get; private set; } = null!;
+    private System.Windows.Threading.DispatcherTimer? _updateTimer;
+    private Version? _notifiedVersion;
+    private Action? _balloonClick;
+
     public static App Instance => (App)Current;
 
     public static string VersionString =>
@@ -50,6 +55,7 @@ public sealed class App : Application
         foreach (var extra in DockSettings.LoadExtraDocks()) OpenDock(extra);
 
         CreateTray();
+        StartUpdates();
 
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
@@ -105,6 +111,7 @@ public sealed class App : Application
             try { d.Settings.Save(); } catch (Exception ex) { Log.Write("Save on exit failed: " + ex.Message); }
         }
         SharedMonitors.DisposeAll();
+        _updateTimer?.Stop();
         if (_tray != null)
         {
             _tray.Visible = false;
@@ -222,6 +229,7 @@ public sealed class App : Application
         menu.Opening += (_, _) => BuildTrayMenu(menu);
         BuildTrayMenu(menu);
         _tray.ContextMenuStrip = menu;
+        _tray.BalloonTipClicked += (_, _) => _balloonClick?.Invoke();
         _tray.MouseClick += (_, e) =>
         {
             if (e.Button == Forms.MouseButtons.Left) ShowSettings();
@@ -237,7 +245,77 @@ public sealed class App : Application
         menu.Items.Add("Open data folder", null, (_, _) => AppLauncher.Open(DockSettings.DataDirectory));
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add($"AppPerch {VersionString}", null, null!).Enabled = false;
+        if (Updates.State == UpdateState.Available && Updates.Latest is { } latest)
+            menu.Items.Add($"Install AppPerch {latest.Version}…", null, (_, _) => ShowSettings(tab: "About"));
+        else
+            menu.Items.Add(Updates.IsBusy ? "Checking for updates…" : "Check for updates", null, (_, _) => _ = CheckForUpdatesAsync(manual: true)).Enabled = !Updates.IsBusy;
         menu.Items.Add("Exit", null, (_, _) => Exit());
+    }
+
+    // ---------------------------------------------------------------- updates
+
+    private void StartUpdates()
+    {
+        Updates = new UpdateService(Dispatcher);
+        UpdateService.CleanUpAfterUpdate();
+
+        if (Program.LaunchedAfterUpdate)
+        {
+            if (SensorService.IsInstalled)
+                Notify($"AppPerch updated to {VersionString}",
+                    "The temperature sensor service needs updating too. Click to open Settings › Widgets.",
+                    () => ShowSettings(tab: "Widgets"));
+            else
+                Notify($"AppPerch updated to {VersionString}", "Click to see what's new.",
+                    () => AppLauncher.Open($"{DockSettings.ProjectUrl}/releases/tag/v{VersionString}"));
+        }
+
+        // First check shortly after start (the network may not be up yet at sign-in), then daily.
+        _updateTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        _updateTimer.Tick += (_, _) =>
+        {
+            _updateTimer.Interval = TimeSpan.FromHours(24);
+            if (Settings.CheckForUpdates) _ = CheckForUpdatesAsync(manual: false);
+        };
+        _updateTimer.Start();
+    }
+
+    /// <summary>
+    /// Checks for a newer release. A new version is offered once per session with a tray notification (or
+    /// installed straight away if that's turned on); a manual check also reports "up to date" and errors.
+    /// </summary>
+    public async System.Threading.Tasks.Task CheckForUpdatesAsync(bool manual)
+    {
+        var release = await Updates.CheckAsync();
+        if (release != null)
+        {
+            if (!manual && Settings.InstallUpdatesAutomatically)
+            {
+                await Updates.InstallAsync();
+                if (Updates.State == UpdateState.Failed)
+                    Notify("AppPerch update failed", Updates.Error ?? "", () => ShowSettings(tab: "About"));
+                return;
+            }
+            if (manual || _notifiedVersion != release.Version)
+            {
+                _notifiedVersion = release.Version;
+                Notify($"AppPerch {release.Version} is available", "Click to see what's new and install it.", () => ShowSettings(tab: "About"));
+            }
+        }
+        else if (manual && _settingsWindow == null)
+        {
+            if (Updates.State == UpdateState.UpToDate)
+                Notify("AppPerch is up to date", $"You have the latest version, {VersionString}.", null);
+            else if (Updates.State == UpdateState.Failed)
+                Notify("Couldn't check for updates", Updates.Error ?? "", null);
+        }
+    }
+
+    private void Notify(string title, string text, Action? onClick)
+    {
+        if (_tray == null) return;
+        _balloonClick = onClick;
+        _tray.ShowBalloonTip(8000, title, string.IsNullOrEmpty(text) ? " " : text, Forms.ToolTipIcon.Info);
     }
 
     // ---------------------------------------------------------------- settings
@@ -278,6 +356,8 @@ public sealed class App : Application
         {
             // App-wide options stay as they are.
             s.StartWithWindows = Settings.StartWithWindows;
+            s.CheckForUpdates = Settings.CheckForUpdates;
+            s.InstallUpdatesAutomatically = Settings.InstallUpdatesAutomatically;
             Settings = s;
         }
         s.Save();

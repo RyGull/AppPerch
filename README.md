@@ -59,6 +59,12 @@ Get-FileHash .\AppPerch-vX.Y.Z-Setup.exe -Algorithm SHA256
 gh attestation verify .\AppPerch-vX.Y.Z-Setup.exe --repo RyGull/AppPerch
 ```
 
+## Updates
+
+AppPerch checks its GitHub releases a minute after it starts and once a day, and shows a notification when there's a new version. Install it from the notification, the tray menu or Settings → About, or turn on *Install updates automatically*. Settings → About also has *Check for updates* and a switch to turn the checks off.
+
+The installed version runs the new `Setup.exe` in the background (`/S /UPDATE`: no admin prompt, and your startup, shortcut and sensor choices stay as they are). The portable and framework-dependent builds replace their own exe. Either way AppPerch closes for a few seconds and starts again. Before anything runs, AppPerch checks the download against the release's `SHA256SUMS.txt`, and checks that file's signature (`SHA256SUMS.txt.sig`, made by the release build) against a key built into AppPerch. The sensor service is updated separately from Settings → Widgets, since that needs administrator permission.
+
 ## Temperatures
 
 Reading temperatures needs administrator rights, but AppPerch itself always runs with your normal rights. Temperatures come from a small **sensor service** instead:

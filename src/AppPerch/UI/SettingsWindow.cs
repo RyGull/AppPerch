@@ -995,11 +995,50 @@ public sealed class SettingsWindow : Window
 
     // ---------------------------------------------------------------- About
 
+    private TextBlock? _updateStatus;
+    private Button? _checkUpdate, _installUpdate, _updateNotes;
+
     private UIElement BuildAbout()
     {
+        var app = App.Instance;
+        _updateStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 4) };
+        _checkUpdate = Btn("Check for updates", () => _ = app.CheckForUpdatesAsync(manual: true));
+        _installUpdate = Btn("Install update", InstallUpdate);
+        _updateNotes = Btn("What's new", () => AppLauncher.Open(app.Updates.Latest?.PageUrl ?? DockSettings.ProjectUrl + "/releases"));
+        UpdateUpdateStatus();
+        // Polled, not subscribed: page builders must not hold on to long-lived objects (see ShowDock).
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        timer.Tick += (_, _) => UpdateUpdateStatus();
+        timer.Start();
+        _pageTimers.Add(timer);
+
+        string how = UpdateService.Kind switch
+        {
+            InstallKind.Installer => "AppPerch runs the new installer in the background. It doesn't need administrator rights and keeps your settings and shortcuts.",
+            InstallKind.Portable => "This is a portable copy, so AppPerch replaces its own exe with the new portable build.",
+            _ => "This is the framework-dependent build, so AppPerch replaces its own exe with the one from the new zip.",
+        };
+
         return Page(
             Header($"AppPerch {App.VersionString}"),
             Note("A modern, customisable application dock for Windows 10 and 11."),
+            Header("Updates"),
+            _updateStatus,
+            Buttons(_checkUpdate, _installUpdate, _updateNotes),
+            Check("Check for updates automatically (at start and once a day)", () => app.Settings.CheckForUpdates, v =>
+            {
+                app.Settings.CheckForUpdates = v;
+                app.Settings.Save();
+            }),
+            Check("Install updates automatically", () => app.Settings.InstallUpdatesAutomatically, v =>
+            {
+                app.Settings.InstallUpdatesAutomatically = v;
+                app.Settings.Save();
+            }, "When an automatic check finds a new version, install it straight away. AppPerch closes for a few seconds and starts again."),
+            Note("Updates come from AppPerch's releases on GitHub. A download is used only if it matches the release's checksum list " +
+                 "and that list carries a valid signature from AppPerch's release build. " + how + " AppPerch closes during the update " +
+                 "and starts again by itself. The temperature sensor service is updated separately on the Widgets tab, because that " +
+                 "needs administrator permission."),
             Header("Tips"),
             Note("• Drag icons to reorder; drag one up and away from the dock to remove it.\n" +
                  "• Drop programs, shortcuts or folders onto the dock to pin them (folders become stacks).\n" +
@@ -1011,6 +1050,39 @@ public sealed class SettingsWindow : Window
             Note("Themes: " + DockSettings.ThemesDirectory),
             Note("Log: " + Log.PathName),
             Buttons(Btn("Open log", () => AppLauncher.Open(Log.PathName))));
+    }
+
+    private void UpdateUpdateStatus()
+    {
+        if (_updateStatus == null || _checkUpdate == null || _installUpdate == null || _updateNotes == null) return;
+        var u = App.Instance.Updates;
+        string last = u.LastChecked is DateTime t ? $" Last checked {t:g}." : "";
+        _updateStatus.Text = u.State switch
+        {
+            UpdateState.Checking => "Checking for updates…",
+            UpdateState.UpToDate => $"AppPerch is up to date.{last}",
+            UpdateState.Available => $"AppPerch {u.Latest?.Version} is available. You have {App.VersionString}.",
+            UpdateState.Downloading => $"Downloading AppPerch {u.Latest?.Version}… {u.Progress:P0}",
+            UpdateState.Installing => $"Installing AppPerch {u.Latest?.Version}. AppPerch will close and start again.",
+            UpdateState.Failed => u.Error ?? "The update failed.",
+            _ => App.Instance.Settings.CheckForUpdates ? "AppPerch checks for updates a minute after it starts." : "Automatic update checks are off.",
+        };
+        _checkUpdate.IsEnabled = !u.IsBusy;
+        bool available = u.Latest != null && u.State is UpdateState.Available or UpdateState.Failed;
+        _installUpdate.Visibility = available || u.State is UpdateState.Downloading or UpdateState.Installing ? Visibility.Visible : Visibility.Collapsed;
+        _installUpdate.IsEnabled = available && !u.IsBusy;
+        _installUpdate.Content = u.Latest != null ? $"Install {u.Latest.Version}" : "Install update";
+        _updateNotes.Visibility = u.Latest != null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void InstallUpdate()
+    {
+        var u = App.Instance.Updates;
+        if (u.Latest == null) return;
+        if (MessageBox.Show(this, $"Install AppPerch {u.Latest.Version}? AppPerch closes for a few seconds and starts again.",
+                "AppPerch", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        SaveNow();
+        _ = u.InstallAsync();
     }
 }
 

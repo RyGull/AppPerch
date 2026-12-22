@@ -39,6 +39,11 @@
     <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
     <!-- AppPerch's own icon for the project-page item on a new dock (written to %APPDATA%\AppPerch\Icons). -->
     <EmbeddedResource Include="Assets\AppPerch.png" LogicalName="AppPerch.png" />
+    <!-- Public half of the UPDATE_SIGNING_KEY secret: the updater checks SHA256SUMS.txt.sig against it. CI checks
+         every release signature against this same file. -->
+    <EmbeddedResource Include="Assets\update-signing-key.pem" LogicalName="update-signing-key.pem" />
+    <!-- Lets the updater tell the portable (self-contained) exe from the framework-dependent one. -->
+    <AssemblyMetadata Include="SelfContained" Value="$(SelfContained)" />
   </ItemGroup>
 
   <!--

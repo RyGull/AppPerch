@@ -37,6 +37,10 @@ public sealed class DockSettings
     // General
     public int SchemaVersion { get; set; } = 1;
     public bool StartWithWindows { get; set; }
+    /// <summary>App-wide (main dock): look for a new release at start and once a day.</summary>
+    public bool CheckForUpdates { get; set; } = true;
+    /// <summary>App-wide (main dock): install a new release as soon as it's found instead of offering it.</summary>
+    public bool InstallUpdatesAutomatically { get; set; }
     /// <summary>-1 = primary monitor, otherwise index into the monitor list.</summary>
     public int MonitorIndex { get; set; } = -1;
     public DockEdge Edge { get; set; } = DockEdge.Bottom;
