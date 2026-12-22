@@ -96,6 +96,7 @@ public sealed class App : Application
             if (_docks.Any(d => !d.IsVisible)) failures.Add("a dock isn't visible");
             if (_tray?.ContextMenuStrip == null || _tray.ContextMenuStrip.Items.Count == 0) failures.Add("the tray icon has no menu");
             _ = AudioVolume.Read();
+            _ = AppAudio.Read(new MediaInfo("", "", "msedge.exe", "Microsoft Edge", false, false, false, null)); // session interop
             foreach (var d in _docks) d.SmokeRenderWidgets();
             _ = ProbeMedia();
             ShowSettings();

@@ -11,7 +11,7 @@ namespace AppPerch.Services;
 
 /// <summary>What's playing in the session Windows shows in its media flyout.</summary>
 public sealed record MediaInfo(string Title, string Artist, string AppId, string AppName, bool Playing,
-    bool CanPrevious, bool CanNext, ImageSource? Art);
+    bool CanPrevious, bool CanNext, ImageSource? Art, bool CanPlayPause = true);
 
 /// <summary>
 /// Now playing, from Windows' media controls (GlobalSystemMediaTransportControlsSessionManager, the
@@ -100,7 +100,8 @@ public static class MediaService
             var controls = playback?.Controls;
             Current = new MediaInfo(title, artist, appId, AppName(appId),
                 playback?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing,
-                controls?.IsPreviousEnabled ?? false, controls?.IsNextEnabled ?? false, _art);
+                controls?.IsPreviousEnabled ?? false, controls?.IsNextEnabled ?? false, _art,
+                controls == null || controls.IsPlayPauseToggleEnabled || controls.IsPlayEnabled || controls.IsPauseEnabled);
         }
         catch (Exception ex)
         {
@@ -147,15 +148,35 @@ public static class MediaService
         }
     }
 
-    /// <summary>A readable name for the session's app: Store apps by their Start menu name, desktop apps by exe name.</summary>
+    /// <summary>
+    /// A readable name for the session's app. The ID is an AppUserModelID: Store apps and desktop apps whose Start
+    /// menu shortcut carries an explicit ID (Chromium browsers use one per profile, e.g. "Brave.UserData.SystemProfile")
+    /// resolve through the Apps folder to their Start menu name; plain exe names drop ".exe"; anything else falls back
+    /// to its first dotted part ("Brave").
+    /// </summary>
     private static string AppName(string appId)
     {
         if (appId.Length == 0) return "";
         if (AppNames.TryGetValue(appId, out var name)) return name;
-        if (appId.Contains('!')) name = IconService.GetShellDisplayName(@"shell:AppsFolder\" + appId);
-        if (string.IsNullOrWhiteSpace(name))
-            name = appId.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? appId[..^4] : appId;
+        if (!appId.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            name = IconService.GetShellDisplayName(@"shell:AppsFolder\" + appId);
+        // An unresolved Apps folder item echoes the ID back as its name.
+        if (string.IsNullOrWhiteSpace(name) || string.Equals(name, appId, StringComparison.OrdinalIgnoreCase)) name = FallbackName(appId);
         AppNames[appId] = name;
         return name;
+    }
+
+    private static string FallbackName(string appId)
+    {
+        if (appId.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return Path.GetFileNameWithoutExtension(appId);
+        int bang = appId.IndexOf('!');
+        if (bang >= 0)
+        {
+            // Packaged: "Publisher.App_hash!App.Id" → the last part of the app ID.
+            string app = appId[(bang + 1)..];
+            return app.Contains('.') ? app[(app.LastIndexOf('.') + 1)..] : app;
+        }
+        int dot = appId.IndexOf('.');
+        return dot > 0 ? appId[..dot] : appId;
     }
 }

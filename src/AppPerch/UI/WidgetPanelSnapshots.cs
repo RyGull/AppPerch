@@ -40,12 +40,17 @@ public static class WidgetPanelSnapshots
                     item.WeatherLatitude = 40;
                     item.WeatherLongitude = -75;
                 }
-                var p = WidgetRenderer.BuildPanel(item, state, theme, 2.0, weather, media);
+                var p = WidgetRenderer.BuildPanel(item, state, theme, 2.0, weather, media, (0.64, false));
                 if (p != null) panels.Add(p);
             }
             // The empty states too: nothing playing, no place set.
-            panels.Add(WidgetRenderer.BuildPanel(DockItem.CreateWidget(WidgetKind.Media), state, theme, 2.0, null, null)!);
-            panels.Add(WidgetRenderer.BuildPanel(DockItem.CreateWidget(WidgetKind.Weather), state, theme, 2.0, null, null)!);
+            panels.Add(WidgetRenderer.BuildPanel(DockItem.CreateWidget(WidgetKind.Media), state, theme, 2.0, null, null, null)!);
+            // Paused, no previous track, muted; and an app whose volume can't be found.
+            panels.Add(WidgetRenderer.BuildPanel(DockItem.CreateWidget(WidgetKind.Media), state, theme, 2.0, null,
+                media with { Playing = false, CanPrevious = false, AppName = "Brave" }, (0.35, true))!);
+            panels.Add(WidgetRenderer.BuildPanel(DockItem.CreateWidget(WidgetKind.Media), state, theme, 2.0, null,
+                media with { Art = null, AppName = "Example Player" }, null)!);
+            panels.Add(WidgetRenderer.BuildPanel(DockItem.CreateWidget(WidgetKind.Weather), state, theme, 2.0, null, null, null)!);
 
             File.WriteAllBytes(Path.Combine(dir, $"panels-{name.Replace(' ', '-').ToLowerInvariant()}.png"), Sheet(panels, theme.IsDark));
         }

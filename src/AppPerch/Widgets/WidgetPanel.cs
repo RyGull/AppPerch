@@ -10,7 +10,17 @@ using AppPerch.Services;
 namespace AppPerch.Widgets;
 
 /// <summary>A widget's hover panel, ready to draw: <see cref="Drawing"/> spans (0, 0) to <see cref="Size"/>, in DIPs.</summary>
-public sealed record WidgetPanel(Drawing Drawing, Size Size);
+public sealed record WidgetPanel(Drawing Drawing, Size Size, IReadOnlyList<PanelHotspot> Hotspots, Color Highlight)
+{
+    /// <summary>Has controls: the panel window takes the mouse instead of letting clicks through.</summary>
+    public bool IsInteractive => Hotspots.Count > 0;
+}
+
+/// <summary>
+/// A control on a panel, in the panel's DIPs. A slider reports the fraction under the mouse; <see cref="Value"/>
+/// is its current fraction (for the mouse wheel).
+/// </summary>
+public sealed record PanelHotspot(string Id, Rect Bounds, bool IsSlider = false, double Value = 0);
 
 /// <summary>
 /// Hover panels: the large detail cards shown in <see cref="UI.WidgetPanelWindow"/> while the cursor rests on a widget.
@@ -50,11 +60,16 @@ public static partial class WidgetRenderer
     public static bool HasPanel(DockItem item) =>
         item.Kind == DockItemKind.Widget && item.Widget is not (WidgetKind.Power or WidgetKind.ShowDesktop or WidgetKind.Snip);
 
-    public static WidgetPanel? BuildPanel(DockItem item, WidgetState s, DockTheme theme, double ppd) =>
-        BuildPanel(item, s, theme, ppd, item.Widget == WidgetKind.Weather ? WeatherService.Get(item) : null, MediaService.Current);
+    public static WidgetPanel? BuildPanel(DockItem item, WidgetState s, DockTheme theme, double ppd)
+    {
+        var media = item.Widget == WidgetKind.Media ? MediaService.Current : null;
+        return BuildPanel(item, s, theme, ppd, item.Widget == WidgetKind.Weather ? WeatherService.Get(item) : null, media,
+            media != null ? AppAudio.Read(media) : null);
+    }
 
     /// <summary>Builds the panel from explicit weather and media data (the smoke test passes samples).</summary>
-    public static WidgetPanel? BuildPanel(DockItem item, WidgetState s, DockTheme theme, double ppd, WeatherReport? weather, MediaInfo? media)
+    public static WidgetPanel? BuildPanel(DockItem item, WidgetState s, DockTheme theme, double ppd, WeatherReport? weather, MediaInfo? media,
+        (double level, bool muted)? appVolume)
     {
         if (!HasPanel(item)) return null;
         var p = new PanelPainter(theme, ppd);
@@ -83,7 +98,7 @@ public static partial class WidgetRenderer
             case WidgetKind.Network: NetworkPanel(p, s); break;
             case WidgetKind.Clock: ClockPanel(p, item, s); break;
             case WidgetKind.Weather: WeatherPanel(p, item, s, weather); break;
-            case WidgetKind.Media: MediaPanel(p, media); break;
+            case WidgetKind.Media: MediaPanel(p, media, appVolume); break;
             case WidgetKind.Volume: VolumePanel(p, s); break;
             case WidgetKind.Battery: BatteryPanel(p, s); break;
             case WidgetKind.RecycleBin: RecycleBinPanel(p, s); break;
@@ -295,7 +310,10 @@ public static partial class WidgetRenderer
         p.Hint("Open-Meteo · click for Windows Weather");
     }
 
-    private static void MediaPanel(PanelPainter p, MediaInfo? m)
+    public const string MediaPrevious = "media.previous", MediaPlayPause = "media.playpause", MediaNext = "media.next",
+        MediaMute = "media.mute", MediaVolume = "media.volume";
+
+    private static void MediaPanel(PanelPainter p, MediaInfo? m, (double level, bool muted)? appVolume)
     {
         var green = Color.FromRgb(0x1D, 0xB9, 0x54);
         if (m == null || (m.Title.Length == 0 && m.Artist.Length == 0))
@@ -325,22 +343,98 @@ public static partial class WidgetRenderer
         }
 
         double x = p.Left + a + 14, w = p.Right - x;
-        var title = p.MakeText(m.Title.Length > 0 ? m.Title : "Untitled", 19, p.Fg, FontWeights.SemiBold, w, 2);
-        p.Dc.DrawText(title, new Point(x, p.Y));
-        double ty = p.Y + title.Height + 2;
+        var title = p.MakeText(m.Title.Length > 0 ? m.Title : "Untitled", 18, p.Fg, FontWeights.SemiBold, w, 2);
+        p.Dc.DrawText(title, new Point(x, p.Y - 2));
         if (m.Artist.Length > 0)
+            p.Dc.DrawText(p.MakeText(m.Artist, 14, p.Dim, FontWeights.Normal, w, 1), new Point(x, p.Y + title.Height));
+
+        // Transport: previous, play/pause, next, along the bottom of the art.
+        double cy = art.Bottom - 20, mid = x + w / 2;
+        var glyph = new SolidColorBrush(p.Fg);
+        TransportButton(p, MediaPrevious, new Point(mid - 52, cy), 34, m.CanPrevious, false, dc => DrawSkip(dc, new Point(mid - 52, cy), 9, false, glyph));
+        TransportButton(p, MediaPlayPause, new Point(mid, cy), 40, m.CanPlayPause, true, dc => DrawPlayPause(dc, new Point(mid, cy), m.Playing, p.Bg));
+        TransportButton(p, MediaNext, new Point(mid + 52, cy), 34, m.CanNext, false, dc => DrawSkip(dc, new Point(mid + 52, cy), 9, true, glyph));
+        p.Y += a + 12;
+
+        // The playing app's own volume (its slider in the Windows volume mixer).
+        string who = m.AppName.Length > 0 ? m.AppName : "this app";
+        if (appVolume is not { } v)
         {
-            var artist = p.MakeText(m.Artist, 15, p.Dim, FontWeights.Normal, w, 1);
-            p.Dc.DrawText(artist, new Point(x, ty));
+            p.Caption($"Volume control isn't available for {who}", null);
+            return;
         }
-        // State pill at the bottom of the art.
-        string state = m.Playing ? "▶  Playing" : "❚❚  Paused";
-        var pill = p.MakeText(state, 12.5, m.Playing ? Colors.White : p.Fg, FontWeights.SemiBold, w, 1);
-        var pr = new Rect(x, art.Bottom - 26, pill.Width + 20, 26);
-        p.Dc.DrawRoundedRectangle(new SolidColorBrush(m.Playing ? green : p.Track), null, pr, 13, 13);
-        p.Dc.DrawText(pill, new Point(pr.Left + 10, pr.Top + (pr.Height - pill.Height) / 2));
-        p.Y += a + 2;
-        p.Hint(m.Playing ? "Click to pause · middle-click for the next track" : "Click to play · middle-click for the next track");
+        p.Caption($"{who} volume", null);
+        double rowY = p.Y + 2, rowH = 30;
+        var speaker = new Rect(p.Left - 4, rowY, 36, rowH);
+        p.Hotspot(MediaMute, speaker);
+        var icon = v.muted ? Red : p.Fg;
+        p.Dc.PushTransform(new TranslateTransform(speaker.Left + 5, rowY + 2));
+        p.Dc.DrawGeometry(new SolidColorBrush(p.Ink(icon)), null, Geometry.Parse(IconSpeaker.Item2!));
+        if (v.muted)
+            p.Dc.DrawGeometry(null, new Pen(new SolidColorBrush(Red), 2.2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round },
+                Geometry.Parse("M18,10 L25,18 M25,10 L18,18"));
+        else
+            p.Dc.DrawGeometry(null, new Pen(new SolidColorBrush(p.Ink(icon)), 2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round },
+                Geometry.Parse(IconSpeaker.Item1));
+        p.Dc.Pop();
+
+        var pct = p.MakeText($"{v.level * 100:0}%", 14, v.muted ? p.Dim : p.Fg, FontWeights.SemiBold, 0, 1);
+        double sx = speaker.Right + 8, sw = p.Right - 44 - sx;
+        double ty = rowY + rowH / 2;
+        p.BarAt(sx, ty - 3, sw, 6, v.level, v.muted ? p.Faint : p.Accent, null);
+        double kx = sx + sw * Math.Clamp(v.level, 0, 1);
+        p.Dc.DrawEllipse(new SolidColorBrush(v.muted ? p.Dim : p.Accent), new Pen(new SolidColorBrush(p.Bg), 2), new Point(kx, ty), 8, 8);
+        p.Hotspot(MediaVolume, new Rect(sx - 8, rowY, sw + 16, rowH), slider: true, value: v.level);
+        p.Dc.DrawText(pct, new Point(p.Right - pct.Width, ty - pct.Height / 2));
+        p.Y = rowY + rowH + 2;
+    }
+
+    private static void TransportButton(PanelPainter p, string id, Point c, double size, bool enabled, bool primary, Action<DrawingContext> glyph)
+    {
+        var bounds = new Rect(c.X - size / 2, c.Y - size / 2, size, size);
+        if (primary) p.Dc.DrawEllipse(new SolidColorBrush(enabled ? p.Fg : p.Faint), null, c, size / 2, size / 2);
+        if (!enabled) p.Dc.PushOpacity(0.35);
+        glyph(p.Dc);
+        if (!enabled) p.Dc.Pop();
+        if (enabled) p.Hotspot(id, bounds);
+    }
+
+    private static void DrawSkip(DrawingContext dc, Point c, double r, bool forward, Brush brush)
+    {
+        // A bar and a triangle pointing away from it.
+        double d = forward ? 1 : -1;
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            ctx.BeginFigure(new Point(c.X - d * r * 0.7, c.Y - r), true, true);
+            ctx.LineTo(new Point(c.X + d * r * 0.55, c.Y), true, true);
+            ctx.LineTo(new Point(c.X - d * r * 0.7, c.Y + r), true, true);
+        }
+        g.Freeze();
+        dc.DrawGeometry(brush, null, g);
+        dc.DrawRoundedRectangle(brush, null, new Rect(c.X + d * r * 0.6 - (forward ? 0 : 2.6), c.Y - r, 2.6, r * 2), 1, 1);
+    }
+
+    private static void DrawPlayPause(DrawingContext dc, Point c, bool playing, Color fill)
+    {
+        var b = new SolidColorBrush(Color.FromRgb(fill.R, fill.G, fill.B));
+        if (playing)
+        {
+            dc.DrawRoundedRectangle(b, null, new Rect(c.X - 6.5, c.Y - 8, 4.5, 16), 1.2, 1.2);
+            dc.DrawRoundedRectangle(b, null, new Rect(c.X + 2, c.Y - 8, 4.5, 16), 1.2, 1.2);
+        }
+        else
+        {
+            var g = new StreamGeometry();
+            using (var ctx = g.Open())
+            {
+                ctx.BeginFigure(new Point(c.X - 5, c.Y - 9), true, true);
+                ctx.LineTo(new Point(c.X + 9, c.Y), true, true);
+                ctx.LineTo(new Point(c.X - 5, c.Y + 9), true, true);
+            }
+            g.Freeze();
+            dc.DrawGeometry(b, null, g);
+        }
     }
 
     private static void VolumePanel(PanelPainter p, WidgetState s)
@@ -439,6 +533,7 @@ public static partial class WidgetRenderer
         public const double Width = 300, Pad = 16;
         private readonly DrawingGroup _content = new();
         private readonly double _ppd;
+        private readonly List<PanelHotspot> _hotspots = new();
         private readonly string _font;
 
         public DockTheme Theme { get; }
@@ -674,6 +769,9 @@ public static partial class WidgetRenderer
             Y += h + 6;
         }
 
+        public void Hotspot(string id, Rect bounds, bool slider = false, double value = 0) =>
+            _hotspots.Add(new PanelHotspot(id, bounds, slider, value));
+
         public void Separator()
         {
             Dc.DrawRectangle(new SolidColorBrush(Line), null, new Rect(Left, Math.Round(Y + 4), Right - Left, 1));
@@ -706,7 +804,8 @@ public static partial class WidgetRenderer
             double k = Math.Clamp(Theme.LabelFontSize / 12.0, 0.85, 1.75);
             if (Math.Abs(k - 1) > 0.01) group.Transform = new ScaleTransform(k, k);
             group.Freeze();
-            return new WidgetPanel(group, new Size(Width * k, h * k));
+            var hotspots = _hotspots.Select(hs => hs with { Bounds = new Rect(hs.Bounds.X * k, hs.Bounds.Y * k, hs.Bounds.Width * k, hs.Bounds.Height * k) }).ToList();
+            return new WidgetPanel(group, new Size(Width * k, h * k), hotspots, WithAlpha(Fg, 0x1C));
         }
 
         private static Rect Inflate(Rect r, double d)

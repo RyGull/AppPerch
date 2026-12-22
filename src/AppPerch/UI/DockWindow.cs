@@ -86,6 +86,7 @@ public sealed partial class DockWindow : Window
         _backdrop = new BackdropWindow();
         _preview = new WindowPreviewPopup();
         _widgetPanel = new WidgetPanelWindow();
+        _widgetPanel.ControlUsed += OnPanelControl;
         _tracker = new WindowTracker();
         _tracker.Changed += (_, _) =>
         {
@@ -391,7 +392,7 @@ public sealed partial class DockWindow : Window
         return IsOwnWindow(root);
     }
 
-    private bool KeepOpen => _menuOpenCount > 0 || _openStack != null || _dragEntry != null || _externalDragActive;
+    private bool KeepOpen => _menuOpenCount > 0 || _openStack != null || _dragEntry != null || _externalDragActive || PanelKeepsDockOpen;
 
     private void UpdateHideTarget(bool inZone, bool onMonitor, double u, double v)
     {
@@ -463,7 +464,7 @@ public sealed partial class DockWindow : Window
         v >= -1 && v <= depth && u >= _restSpanStart - slack && u <= _restSpanEnd + slack;
 
     private bool IsOwnWindow(IntPtr hwnd) =>
-        hwnd == _hwnd || hwnd == _backdrop.Handle || (_openStack != null && hwnd == _openStack.Handle) || hwnd == _preview.Handle;
+        hwnd == _hwnd || hwnd == _backdrop.Handle || (_openStack != null && hwnd == _openStack.Handle) || hwnd == _preview.Handle || hwnd == _widgetPanel.Handle;
 
     private bool IsDesktopWindow(IntPtr hwnd)
     {
