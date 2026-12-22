@@ -3,7 +3,7 @@
 All notable changes to AppPerch are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/AppPerch/AppPerch.csproj` (`<Version>`) must match the newest entry below.
 
-## [Unreleased]
+## [1.2.0] - 2026-12-22
 
 ### Added
 - **Attention alerts.** When an app flashes its taskbar button to get your attention (a new Teams or chat message, an incoming call, a reminder), its dock icon bounces and then stays highlighted in orange, with an orange running indicator, until you switch to one of its windows or close it. Choose *Bounce, then highlight*, *Pulse, then highlight*, *Highlight only* or *Do nothing* in Settings → Behavior → Running apps. A dialog that flashes highlights its app. Apps that only change their taskbar badge (an unread count) without flashing don't trigger it, because Windows doesn't let other programs read those badges.
