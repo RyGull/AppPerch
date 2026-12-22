@@ -32,6 +32,9 @@ public enum ZoomStyle { Smooth, Parabolic, None }
 
 public enum LaunchAnimation { Bounce, Pulse, None }
 
+/// <summary>What a dock icon does when its app flashes its taskbar button (FlashWindowEx).</summary>
+public enum AttentionAlert { Bounce, Pulse, HighlightOnly, Off }
+
 public sealed class DockSettings
 {
     // General
@@ -71,6 +74,8 @@ public sealed class DockSettings
     public int PreviewDelayMs { get; set; } = 650;
     /// <summary>Scroll the mouse wheel over a running app to cycle its windows.</summary>
     public bool WheelCyclesWindows { get; set; } = true;
+    /// <summary>Bounce or pulse an app's icon, then keep it highlighted, while the app asks for attention.</summary>
+    public AttentionAlert AttentionAlert { get; set; } = AttentionAlert.Bounce;
 
     // Appearance
     public string ThemeName { get; set; } = "Fluent Dark";

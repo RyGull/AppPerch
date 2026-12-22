@@ -41,6 +41,10 @@ public sealed class WidgetState
     public List<NetAdapter>? Adapters { get; set; }
     public bool KillSwitchBusy { get; set; }
 
+    /// <summary>Default playback device: level 0..1 and mute; null = no device.</summary>
+    public (double level, bool muted)? Volume { get; set; }
+    public string? VolumeDevice { get; set; }
+
     public ImageSource? SnipIcon { get; set; }
     public bool SnipIconTried { get; set; }
 
@@ -113,6 +117,7 @@ public static class WidgetRenderer
             case WidgetKind.Snip: DrawSnip(dc, r, theme, s); break;
             case WidgetKind.KillSwitch: DrawKillSwitch(dc, r, theme, e.Item, s, pixelsPerDip); break;
             case WidgetKind.MemoryCombo: DrawCombo(dc, r, theme, s.MemoryLoad, s.MemoryTemp, "RAM", 55, 70, s, pixelsPerDip, null); break;
+            case WidgetKind.Volume: DrawVolume(dc, r, theme, s, pixelsPerDip); break;
         }
     }
 
@@ -130,6 +135,9 @@ public static class WidgetRenderer
         WidgetKind.Memory => $"Memory {s.MemoryLoad:P0} – {Gb(s.MemoryUsed)} of {Gb(s.MemoryTotal)}",
         WidgetKind.RecycleBin => s.RecycleItems > 0 ? $"Recycle Bin – {s.RecycleItems} item(s), {Mb(s.RecycleBytes)}" : "Recycle Bin – empty",
         WidgetKind.Battery => s.Battery is { } b ? $"Battery {b.level:P0}{(b.charging ? " (charging)" : "")}" : "No battery",
+        WidgetKind.Volume => s.Volume is { } v
+            ? (v.muted ? "Volume muted" : $"Volume {v.level:P0}") + (s.VolumeDevice != null ? $" – {s.VolumeDevice}" : "")
+            : "No playback device",
         _ => item.DisplayName,
     };
 
@@ -173,6 +181,11 @@ public static class WidgetRenderer
                 return $"Network\nDownload  {NetworkMonitor.Format(s.NetDown, s.NetworkBits)}\nUpload  {NetworkMonitor.Format(s.NetUp, s.NetworkBits)}";
             case WidgetKind.Clock:
                 return $"{s.Now.ToString("dddd", CultureInfo.CurrentCulture)}\n{s.Now.ToString("D", CultureInfo.CurrentCulture)}";
+            case WidgetKind.Volume:
+                if (s.Volume is not { } vol) return "Volume\nNo playback device";
+                return $"Volume\nLevel  {vol.level:P0}{(vol.muted ? " (muted)" : "")}" +
+                       (s.VolumeDevice != null ? $"\nDevice  {s.VolumeDevice}" : "") +
+                       "\nScroll to change, click to mute";
             default:
                 return Tooltip(item, s);
         }
@@ -618,6 +631,64 @@ public static class WidgetRenderer
         double cx = r.Left + r.Width / 2;
         dc.DrawLine(pen, new Point(cx, screen.Bottom), new Point(cx, screen.Bottom + r.Height * 0.1));
         dc.DrawLine(pen, new Point(cx - r.Width * 0.14, screen.Bottom + r.Height * 0.12), new Point(cx + r.Width * 0.14, screen.Bottom + r.Height * 0.12));
+    }
+
+    /// <summary>Speaker with one to three sound waves by level, or a red cross when muted; level underneath.</summary>
+    private static void DrawVolume(DrawingContext dc, Rect r, DockTheme theme, WidgetState s, double ppd)
+    {
+        Tile(dc, r, theme);
+        var fg = Fg(theme);
+        var red = Color.FromRgb(0xE8, 0x4B, 0x3C);
+        bool muted = s.Volume is { muted: true };
+        double level = s.Volume?.level ?? 0;
+
+        double w = r.Width, cy = r.Top + r.Height * 0.42;
+        double left = r.Left + w * 0.2;
+        var body = new SolidColorBrush(s.Volume == null ? Color.FromArgb(0x90, fg.R, fg.G, fg.B) : fg);
+        // Speaker: a small box and a cone opening to the right.
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            ctx.BeginFigure(new Point(left, cy - w * 0.08), true, true);
+            ctx.LineTo(new Point(left + w * 0.1, cy - w * 0.08), true, false);
+            ctx.LineTo(new Point(left + w * 0.24, cy - w * 0.19), true, false);
+            ctx.LineTo(new Point(left + w * 0.24, cy + w * 0.19), true, false);
+            ctx.LineTo(new Point(left + w * 0.1, cy + w * 0.08), true, false);
+            ctx.LineTo(new Point(left, cy + w * 0.08), true, false);
+        }
+        g.Freeze();
+        dc.DrawGeometry(body, new Pen(body, w * 0.02) { LineJoin = PenLineJoin.Round }, g);
+
+        double wx = left + w * 0.3;
+        if (muted)
+        {
+            var x = new Pen(new SolidColorBrush(red), w * 0.055) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            double d = w * 0.09, cx = wx + w * 0.11;
+            dc.DrawLine(x, new Point(cx - d, cy - d), new Point(cx + d, cy + d));
+            dc.DrawLine(x, new Point(cx - d, cy + d), new Point(cx + d, cy - d));
+        }
+        else if (s.Volume != null)
+        {
+            int waves = level <= 0.001 ? 0 : level < 0.34 ? 1 : level < 0.67 ? 2 : 3;
+            var on = new Pen(new SolidColorBrush(theme.WidgetAcc), w * 0.05) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            var off = new Pen(new SolidColorBrush(Color.FromArgb(0x38, fg.R, fg.G, fg.B)), w * 0.05) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            for (int i = 0; i < 3; i++)
+            {
+                double radius = w * (0.08 + 0.08 * i);
+                const double a = 0.85; // half-angle of each wave, radians
+                var arc = new StreamGeometry();
+                using (var ctx = arc.Open())
+                {
+                    ctx.BeginFigure(new Point(wx + radius * Math.Cos(-a), cy + radius * Math.Sin(-a)), false, false);
+                    ctx.ArcTo(new Point(wx + radius * Math.Cos(a), cy + radius * Math.Sin(a)), new Size(radius, radius), 0, false, SweepDirection.Clockwise, true, false);
+                }
+                arc.Freeze();
+                dc.DrawGeometry(null, i < waves ? on : off, arc);
+            }
+        }
+
+        string text = s.Volume == null ? "–" : muted ? "Muted" : $"{level * 100:0}%";
+        Centered(dc, Text(text, r.Height * 0.16, muted ? red : fg, FontWeights.SemiBold, ppd), r.Left + r.Width / 2, r.Top + r.Height * 0.8);
     }
 
     private static void DrawBattery(DrawingContext dc, Rect r, DockTheme theme, WidgetState s, double ppd)

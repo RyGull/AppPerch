@@ -90,6 +90,7 @@ public sealed partial class DockWindow
         _entries.Clear();
         _entries.AddRange(list);
         _firstBuild = false;
+        UpdateAttention();
         RefreshStackPreviews(force: false);
         if (Math.Abs(DesiredLength() - WindowLength) > 0.5) PositionWindow();
         RequestFrame();
@@ -249,6 +250,7 @@ public sealed partial class DockWindow
 
             if (e.BounceUntil > Now) moving = true;
             else if (e.BounceUntil > 0) e.BounceUntil = -1;
+            if (AttentionAnimating(e)) moving = true;
         }
 
         // current layout, anchored so the point under the cursor stays put
@@ -295,7 +297,7 @@ public sealed partial class DockWindow
             var e = _entries[i];
             e.CurStart = offset + cur[i];
             double size = e.IsSeparator ? 0 : S * e.Scale * EaseOut(e.Appear);
-            double lift = BounceOffset(e);
+            double lift = Math.Max(BounceOffset(e), AttentionBounceOffset(e));
             e.IconRect = UVRect(e.CurStart + (e.CurLength - size) / 2, iconBase + lift, size, size);
         }
 
@@ -398,7 +400,7 @@ public sealed partial class DockWindow
     private void UpdateWidgets()
     {
         _widgetTick++;
-        bool needCpu = false, needMem = false, needBin = false, needBattery = false, needGpu = false, needTemps = false, needNet = false, needKill = false;
+        bool needCpu = false, needMem = false, needBin = false, needBattery = false, needGpu = false, needTemps = false, needNet = false, needKill = false, needVolume = false;
         foreach (var e in _entries)
         {
             if (e.Item.Kind != DockItemKind.Widget) continue;
@@ -417,6 +419,7 @@ public sealed partial class DockWindow
                 case WidgetKind.MemoryTemp: needTemps = true; break;
                 case WidgetKind.Network: needNet = true; break;
                 case WidgetKind.KillSwitch: needKill = true; break;
+                case WidgetKind.Volume: needVolume = true; break;
             }
         }
 
@@ -447,6 +450,7 @@ public sealed partial class DockWindow
         }
         if (needBattery && _widgetTick % 10 == 1) _widgetState.Battery = SystemMetrics.Battery();
         if (needKill && (_widgetState.Adapters == null || _widgetTick % 4 == 0)) RefreshAdapters();
+        if (needVolume) ReadVolume();
 
         _widgetState.Fahrenheit = _settings.TemperatureFahrenheit;
         _widgetState.NetworkBits = _settings.NetworkBits;
@@ -467,6 +471,27 @@ public sealed partial class DockWindow
 
         if (_widgetTick % 5 == 0) RefreshStackPreviews(force: false);
 
+        _surface.InvalidateVisual();
+    }
+
+    private void ReadVolume()
+    {
+        _widgetState.Volume = AudioVolume.Read();
+        _widgetState.VolumeDevice = AudioVolume.DeviceName;
+    }
+
+    /// <summary>Volume widget: wheel notches change the level in 2% steps (as Windows' volume keys do).</summary>
+    private void AdjustVolume(int wheelDelta)
+    {
+        AudioVolume.Adjust(wheelDelta / 120.0 * 0.02);
+        ReadVolume();
+        _surface.InvalidateVisual();
+    }
+
+    private void ToggleMute()
+    {
+        AudioVolume.ToggleMute();
+        ReadVolume();
         _surface.InvalidateVisual();
     }
 

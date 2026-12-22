@@ -21,6 +21,13 @@ public static class Program
     /// <summary>True when this launch follows an update (the installer or a portable swap passed --updated).</summary>
     public static bool LaunchedAfterUpdate { get; private set; }
 
+    /// <summary>CI check (--smoke-test): start normally, open Settings on every tab, then exit with 0 if nothing failed.</summary>
+    public const string SmokeTestArg = "--smoke-test";
+    public static bool SmokeTest { get; private set; }
+
+    /// <summary>Unhandled exceptions so far. They're logged and swallowed so the dock keeps running; the smoke test fails on any.</summary>
+    public static int UnhandledErrors;
+
     [STAThread]
     public static int Main(string[] args)
     {
@@ -28,8 +35,11 @@ public static class Program
         if (args.Contains(SensorService.InstallArg, StringComparer.OrdinalIgnoreCase))
             return SensorService.InstallElevated();
 
-        // The dock never runs elevated: restart with normal rights.
-        if (Elevation.CanDropElevation)
+        SmokeTest = args.Contains(SmokeTestArg, StringComparer.OrdinalIgnoreCase);
+
+        // The dock never runs elevated: restart with normal rights. Not in the smoke test, which must
+        // check this process (CI runners have no split token anyway, so nothing changes there).
+        if (Elevation.CanDropElevation && !SmokeTest)
             return Elevation.LeaveElevation(() => Mutex.TryOpenExisting(MutexName, out var m) && Dispose(m));
 
         LaunchedAfterUpdate = args.Contains(UpdateService.UpdatedArg, StringComparer.OrdinalIgnoreCase);
@@ -81,9 +91,14 @@ public static class Program
             app.DispatcherUnhandledException += (_, e) =>
             {
                 Log.Write("Unhandled UI exception: " + e.Exception);
+                Interlocked.Increment(ref UnhandledErrors);
                 e.Handled = true;
             };
-            AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write("Unhandled exception: " + e.ExceptionObject);
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            {
+                Log.Write("Unhandled exception: " + e.ExceptionObject);
+                Interlocked.Increment(ref UnhandledErrors);
+            };
 
             var listener = new Thread(() =>
             {

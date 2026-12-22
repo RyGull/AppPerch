@@ -39,6 +39,8 @@ public sealed class DockEntry
     public double BounceStart { get; set; } = -1;
     public double BounceUntil { get; set; } = -1;
     public double Appear { get; set; } // 0 → 1 fade/scale-in for new entries
+    /// <summary>When one of the app's windows started asking for attention (dock clock, s); -1 = not asking.</summary>
+    public double AttentionSince { get; set; } = -1;
 
     // layout (DIPs, window coordinates)
     public double RestStart { get; set; }

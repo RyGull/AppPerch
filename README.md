@@ -2,7 +2,7 @@
 
 AppPerch is an independent project, written from scratch. It isn't affiliated with Punk Labs or RocketDock, or with Microsoft. AppPerch is a modern, customizable application dock for Windows 10 and 11, inspired by RocketDock and rebuilt on .NET 10 / WPF.
 
-![AppPerch on the bottom edge: pinned and running apps magnify under the cursor, with a Downloads stack and clock, CPU, RAM and network widgets](docs/images/dock.png)
+![AppPerch on the bottom edge: pinned and running apps magnify under the cursor, a chat app is highlighted in orange because it needs attention, with a Downloads stack and clock, CPU, RAM and network widgets](docs/images/dock.png)
 
 <details open>
 <summary><b>Built-in themes</b></summary>
@@ -13,7 +13,7 @@ AppPerch is an independent project, written from scratch. It isn't affiliated wi
 <details open>
 <summary><b>Widgets</b></summary>
 
-![Widgets: clock, CPU and GPU usage with temperature, RAM, CPU temperature, network speed and the network kill switch (live and killed)](docs/images/widgets.png)
+![Widgets: clock, CPU and GPU usage with temperature, RAM, CPU temperature, network speed, volume and the network kill switch (live and killed)](docs/images/widgets.png)
 </details>
 
 <details open>
@@ -28,8 +28,9 @@ AppPerch is an independent project, written from scratch. It isn't affiliated wi
 
 - **Magnifying dock** on any screen edge and monitor, with smooth or parabolic zoom, adjustable size, spacing, zoom amount and speed.
 - **Running apps**: indicators, window-count badges, unpinned apps shown automatically, click to focus or minimize, window cycling, and **live window previews**.
+- **Attention alerts**: when an app flashes its taskbar button (a new chat message, an incoming call, a reminder), its icon bounces or pulses and stays highlighted in orange until you switch to it.
 - **Stacks**: pin a folder and it pops out as a grid, fan or list. Drag files out of it.
-- **Widgets**: clock (AM/PM, opens the calendar), CPU / GPU / RAM usage, CPU / GPU / RAM temperature, combined usage + temperature widgets with hover detail cards, network up/down, network kill switch, Snipping Tool, RAM, Recycle Bin, power menu, show desktop, battery.
+- **Widgets**: clock (AM/PM, opens the calendar), CPU / GPU / RAM usage, CPU / GPU / RAM temperature, combined usage + temperature widgets with hover detail cards, network up/down, network kill switch, volume (scroll to change, click to mute), Snipping Tool, RAM, Recycle Bin, power menu, show desktop, battery.
 - **Themes**: acrylic, Mica, blur, solid, gradient + reflection, or none. Follows Windows light/dark mode and the accent colour. Themes are JSON files you can share.
 - **Multiple docks**: e.g. top and bottom, each with its own items and look, all set up from one Settings window (pick the dock at the top).
 - **Bring to front on hover** when the dock sits behind windows.
@@ -82,6 +83,7 @@ GPU temperature needs the sensor service but not PawnIO. After updating AppPerch
 | Shift+click / middle-click | New instance |
 | Ctrl+Shift+click | Run as administrator |
 | Mouse wheel over an app | Cycle its windows |
+| Mouse wheel over the volume widget | Change the volume in 2% steps (click to mute) |
 | Drag an icon | Reorder; drag up and away to remove |
 | Drop a file/folder between icons | Pin it (folders become stacks) |
 | Drop files onto an app | Open them with that app |

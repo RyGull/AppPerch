@@ -375,6 +375,11 @@ public sealed partial class DockWindow
             case WidgetKind.Battery:
                 menu.Items.Add(Item("Power & battery settings", () => AppLauncher.Open("ms-settings:batterysaver")));
                 break;
+            case WidgetKind.Volume:
+                menu.Items.Add(Item("Mute", ToggleMute, enabled: _widgetState.Volume != null, check: _widgetState.Volume is { muted: true }));
+                menu.Items.Add(Item("Volume mixer", () => AppLauncher.Open("ms-settings:apps-volume")));
+                menu.Items.Add(Item("Sound settings", () => AppLauncher.Open("ms-settings:sound")));
+                break;
         }
     }
 
@@ -422,7 +427,7 @@ public sealed partial class DockWindow
             Item("Remove this dock", () => AfterMenusClose(() => App.Instance.RemoveDock(this)), enabled: !_settings.IsPrimary),
             new Separator(),
             Item("Settings…", () => App.Instance.ShowSettings(this)),
-            Item("Exit AppPerch", () => AfterMenusClose(App.Instance.Exit)));
+            Item("Exit AppPerch", () => AfterMenusClose(() => App.Instance.Exit())));
         return dock;
     }
 

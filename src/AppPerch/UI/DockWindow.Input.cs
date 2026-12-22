@@ -97,10 +97,15 @@ public sealed partial class DockWindow
 
         _surface.MouseWheel += (_, e) =>
         {
-            if (!_settings.WheelCyclesWindows) return;
             var (u, _) = CursorUV();
             var entry = HitTest(u);
-            if (entry == null || entry.Windows.Count == 0) return;
+            if (entry is { Item: { Kind: DockItemKind.Widget, Widget: WidgetKind.Volume } })
+            {
+                AdjustVolume(e.Delta);
+                e.Handled = true;
+                return;
+            }
+            if (!_settings.WheelCyclesWindows || entry == null || entry.Windows.Count == 0) return;
             CycleWindows(entry, e.Delta < 0 ? 1 : -1);
             e.Handled = true;
         };
@@ -218,6 +223,7 @@ public sealed partial class DockWindow
             case WidgetKind.Power: ShowContextMenu(entry); break;
             case WidgetKind.ShowDesktop: PowerActions.ShowDesktop(); break;
             case WidgetKind.Battery: AppLauncher.Open("ms-settings:batterysaver"); break;
+            case WidgetKind.Volume: ToggleMute(); break;
         }
     }
 

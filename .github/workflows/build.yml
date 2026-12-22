@@ -71,6 +71,20 @@ jobs:
       - name: Publish (self-contained single file)
         run: dotnet publish src/AppPerch/AppPerch.csproj -c Release -r win-x64 -p:SelfContained=true -p:PublishSingleFile=true -o publish/sc
 
+      # Starts the published exe with --smoke-test: it checks the docks and tray, opens Settings on every
+      # tab and exits non-zero if anything failed or threw (startup exceptions are otherwise swallowed,
+      # which is how 1.1.0 shipped half-started). Needs the runner's desktop session.
+      - name: Smoke test (start, open Settings, exit)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath publish/sc/AppPerch.exe -ArgumentList '--smoke-test' -PassThru
+          $null = $p.Handle  # keep the handle open, or ExitCode can come back empty
+          $done = $p.WaitForExit(120000)
+          $log = Join-Path $env:APPDATA 'AppPerch\appperch.log'
+          if (Test-Path $log) { Get-Content $log }
+          if (-not $done) { $p.Kill(); throw 'Smoke test timed out' }
+          if ($p.ExitCode -ne 0) { throw "Smoke test failed (exit code $($p.ExitCode))" }
+
       # NSIS isn't on the runner image. A pinned Chocolatey package version also pins the installer
       # checksum the package verifies.
       - name: Build installer

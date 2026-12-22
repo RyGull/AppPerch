@@ -123,6 +123,7 @@ public sealed partial class DockWindow : Window
         _preview.EnsureCreated();
 
         ApplySettings();
+        RegisterShellHook();
         _tracker.Start();
         _pollTimer.Start();
         _widgetTimer.Start();
@@ -143,6 +144,7 @@ public sealed partial class DockWindow : Window
         StopRendering();
         UnregisterAppBar();
         UnregisterHotkey();
+        UnregisterShellHook();
         _preview.Close();
         // Detach before closing the owner: destroying an owner destroys the windows it owns.
         if (_hwnd != IntPtr.Zero) NativeMethods.SetWindowLongPtr(_hwnd, -8, IntPtr.Zero);
@@ -658,6 +660,7 @@ public sealed partial class DockWindow : Window
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (HandleShellHook(msg, wParam, lParam)) return IntPtr.Zero;
         if (msg == NativeMethods.WM_MOUSEACTIVATE)
         {
             handled = true;

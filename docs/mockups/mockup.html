@@ -103,6 +103,7 @@
 <div id="root"></div>
 <script>
 const ACCENT = '#0078D4';
+const ATTENTION = '#F78E1E'; // DockWindow.Attention.cs AttentionColor
 
 // ---------- colour helpers (#AARRGGBB like the app) ----------
 function css(c) {
@@ -288,6 +289,18 @@ function widget(kind, w, dark) {
       <path d="M${c[0] - gr},${c[1]}H${c[0] + gr}"/></g>`;
     if (killed) s += `<path d="M${c[0] - gr * 1.15},${c[1] + gr * 1.15}L${c[0] + gr * 1.15},${c[1] - gr * 1.15}" stroke="#fff" stroke-width="${w * .075}" stroke-linecap="round"/>`;
     s += T(cx, w - w * .16, w * .13, killed ? '#fff' : green, killed ? 'KILLED' : 'LIVE', 700);
+  } else if (kind === 'volume') {
+    const level = 0.45;
+    s += tile(w, dark);
+    const cyv = w * 0.42, left = w * 0.2;
+    s += `<path d="M${left},${cyv - w * .08}H${left + w * .1}L${left + w * .24},${cyv - w * .19}V${cyv + w * .19}L${left + w * .1},${cyv + w * .08}H${left}Z" fill="${fg}" stroke="${fg}" stroke-width="${w * .02}" stroke-linejoin="round"/>`;
+    const wx = left + w * 0.3, a = 0.85, waves = level < 0.34 ? 1 : level < 0.67 ? 2 : 3;
+    for (let i = 0; i < 3; i++) {
+      const r = w * (0.08 + 0.08 * i);
+      const x0 = wx + r * Math.cos(-a), y0 = cyv + r * Math.sin(-a), x1 = wx + r * Math.cos(a), y1 = cyv + r * Math.sin(a);
+      s += `<path d="M${x0},${y0}A${r},${r} 0 0 1 ${x1},${y1}" fill="none" stroke="${i < waves ? acc : (dark ? 'rgba(255,255,255,.22)' : 'rgba(26,26,26,.22)')}" stroke-width="${w * .05}" stroke-linecap="round"/>`;
+    }
+    s += T(cx, w * 0.8, w * 0.16, fg, Math.round(level * 100) + '%');
   } else if (kind === 'cputemp') {
     const c = 64;
     s += tile(w, dark);
@@ -369,6 +382,16 @@ function drawDock(stage, { theme, items, S = 48, SP = 8, zoomFactor = 1.7, zoomR
       stage.appendChild(g);
     }
 
+    // Attention highlight (DockWindow.Attention.cs): orange tile behind an app that flashed its taskbar button
+    if (it.attention) {
+      const grow = w * 0.08, hw = w + 2 * grow;
+      const h = document.createElement('div');
+      h.className = 'abs';
+      Object.assign(h.style, { left: (u - grow) + 'px', top: (top - grow) + 'px', width: hw + 'px', height: hw + 'px', boxSizing: 'border-box',
+        borderRadius: (hw * 0.22) + 'px', background: rgba(ATTENTION, 0x70 / 255), border: `${Math.max(1, w / 40)}px solid ${rgba(ATTENTION, 0xD0 / 255)}` });
+      stage.appendChild(h);
+    }
+
     let html;
     if (it.widget) html = widget(it.widget, w, t.IsDark);
     else if (it.stack) {
@@ -397,7 +420,7 @@ function drawDock(stage, { theme, items, S = 48, SP = 8, zoomFactor = 1.7, zoomR
 
     // Dot / bar indicator
     if (it.running && t.Indicator !== 'None') {
-      const c = it.active ? css(t.ActiveIndicatorColor) : css(t.IndicatorColor);
+      const c = it.attention ? ATTENTION : it.active ? css(t.ActiveIndicatorColor) : css(t.IndicatorColor);
       const d = document.createElement('div');
       d.className = 'abs';
       const cu = u + w / 2;
@@ -443,7 +466,7 @@ const APPS = [
   { icon: 'files', label: 'File Explorer', running: true },
   { icon: 'browser', label: 'Browser', running: true, active: true },
   { icon: 'mail', label: 'Mail', running: true },
-  { icon: 'chat', label: 'Chat' },
+  { icon: 'chat', label: 'Chat', running: true, attention: true },
   { icon: 'code', label: 'Code Editor', running: true, windows: 2 },
   { icon: 'terminal', label: 'Terminal', running: true, windows: 3 },
   { icon: 'music', label: 'Music' },
@@ -503,7 +526,7 @@ if (view === 'hero') {
   const s = stage(1280, 290, 'wall-dusk');
   drawDock(s, {
     theme: 'Fluent Dark', S: 72, SP: 12, zoomFactor: 1.35, edgeGap: 14,
-    items: [{ widget: 'clock' }, { widget: 'cpucombo' }, { widget: 'gpucombo' }, { widget: 'ram' }, { widget: 'cputemp' }, { widget: 'net' }, { widget: 'kill' }, { widget: 'killed' }],
+    items: [{ widget: 'clock' }, { widget: 'cpucombo' }, { widget: 'gpucombo' }, { widget: 'ram' }, { widget: 'cputemp' }, { widget: 'net' }, { widget: 'volume' }, { widget: 'kill' }, { widget: 'killed' }],
     stretch: true, hoverIndex: 1, hoverLabel: 'CPU – 8-Core Processor\nUsage  34%\nTemperature  58°C',
   });
 } else if (view === 'settings') {

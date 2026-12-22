@@ -7,7 +7,7 @@ namespace AppPerch.Models;
 
 public enum DockItemKind { App, Stack, Separator, Widget }
 
-public enum WidgetKind { Clock, Cpu, Memory, RecycleBin, Power, ShowDesktop, Battery, Gpu, CpuTemp, GpuTemp, MemoryTemp, Network, CpuCombo, GpuCombo, MemoryCombo, Snip, KillSwitch }
+public enum WidgetKind { Clock, Cpu, Memory, RecycleBin, Power, ShowDesktop, Battery, Gpu, CpuTemp, GpuTemp, MemoryTemp, Network, CpuCombo, GpuCombo, MemoryCombo, Snip, KillSwitch, Volume }
 
 public enum ClockClick { CalendarFlyout, OutlookCalendar, ClockApp }
 
@@ -86,6 +86,7 @@ public sealed class DockItem
                     WidgetKind.MemoryCombo => "Memory (usage + temperature)",
                     WidgetKind.Snip => "Snipping Tool",
                     WidgetKind.KillSwitch => "Network kill switch",
+                    WidgetKind.Volume => "Volume",
                     _ => Widget.ToString(),
                 },
                 DockItemKind.Separator => string.Empty,

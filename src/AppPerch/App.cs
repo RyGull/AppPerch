@@ -63,6 +63,64 @@ public sealed class App : Application
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
         SystemEvents.SessionSwitch += OnSessionSwitch;
+
+        if (Program.SmokeTest) RunSmokeTest();
+    }
+
+    /// <summary>
+    /// CI smoke test (--smoke-test): after startup, checks the docks and tray, opens Settings and shows each
+    /// tab, reads the volume, then exits with 0, or 1 if anything failed or threw. Exceptions during startup
+    /// are swallowed by the dispatcher handler (see Program), so they're counted there and checked here.
+    /// </summary>
+    private void RunSmokeTest()
+    {
+        var failures = new List<string>();
+        var steps = new Queue<Action>();
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        steps.Enqueue(() =>
+        {
+            Log.Write("Smoke test: checking docks and tray");
+            if (_docks.Count == 0) failures.Add("no dock was opened");
+            if (_docks.Any(d => !d.IsVisible)) failures.Add("a dock isn't visible");
+            if (_tray?.ContextMenuStrip == null || _tray.ContextMenuStrip.Items.Count == 0) failures.Add("the tray icon has no menu");
+            _ = AudioVolume.Read();
+            ShowSettings();
+            if (_settingsWindow == null) failures.Add("Settings didn't open");
+        });
+        foreach (var tab in new[] { "General", "Behavior", "Appearance", "Items", "Widgets", "About" })
+            steps.Enqueue(() =>
+            {
+                Log.Write($"Smoke test: Settings › {tab}");
+                _settingsWindow?.SelectTab(tab);
+            });
+        steps.Enqueue(() =>
+        {
+            timer.Stop();
+            _settingsWindow?.Close();
+            if (Program.UnhandledErrors > 0) failures.Add($"{Program.UnhandledErrors} unhandled exception(s), see the log");
+            Log.Write(failures.Count == 0 ? "Smoke test passed" : "Smoke test FAILED: " + string.Join("; ", failures));
+            Exit(failures.Count == 0 ? 0 : 1);
+        });
+
+        timer.Tick += (_, _) =>
+        {
+            try
+            {
+                steps.Dequeue()();
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Smoke test step failed: " + ex);
+                failures.Add(ex.GetType().Name + ": " + ex.Message);
+                if (steps.Count == 0)
+                {
+                    // The final step threw before it could exit.
+                    timer.Stop();
+                    Exit(1);
+                }
+            }
+        };
+        timer.Start();
     }
 
     // Transparent (layered) WPF windows can come back blank after sleep or a lock/RDP session switch.
@@ -92,11 +150,11 @@ public sealed class App : Application
     /// The process then lives on with no dock and keeps the single-instance lock. Releasing capture while
     /// everything is still running lets WPF handle the capture change normally.
     /// </summary>
-    public void Exit()
+    public void Exit(int exitCode = 0)
     {
         System.Windows.Input.Mouse.Capture(null);
         if (NativeMethods.GetCapture() != IntPtr.Zero) NativeMethods.ReleaseCapture();
-        Shutdown();
+        Shutdown(exitCode);
     }
 
     protected override void OnExit(ExitEventArgs e)

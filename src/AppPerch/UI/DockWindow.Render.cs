@@ -135,8 +135,11 @@ public sealed partial class DockWindow
 
         bool pulse = _settings.LaunchAnimation == LaunchAnimation.Pulse && e.BounceUntil > Now;
         if (pulse) opacity *= 0.55 + 0.45 * Math.Abs(Math.Cos((Now - e.BounceStart) * Math.PI * 2));
+        opacity *= AttentionPulseOpacity(e);
         if (e.Appear < 1) opacity *= e.Appear;
         if (opacity < 1) dc.PushOpacity(opacity);
+
+        if (NeedsAttention(e)) DrawAttentionHighlight(dc, rect);
 
         if (theme.Indicator == IndicatorStyle.Glow && e.IsRunning && _settings.ShowIndicators)
             DrawGlow(dc, theme, e, rect);
@@ -226,7 +229,7 @@ public sealed partial class DockWindow
     private void DrawIndicator(DrawingContext dc, DockTheme theme, DockEntry e)
     {
         bool active = e.ContainsWindow(_tracker.ForegroundWindow);
-        var color = active ? theme.ActiveInd : theme.Ind;
+        var color = NeedsAttention(e) ? AttentionColor : active ? theme.ActiveInd : theme.Ind;
         var brush = new SolidColorBrush(color);
         double hideShift = _hideProgress * (EdgeGap + ShelfThickness + 6);
         double v = EdgeGap + Math.Max(3, Pad * 0.45) - hideShift;

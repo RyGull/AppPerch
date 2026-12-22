@@ -3,6 +3,15 @@
 All notable changes to AppPerch are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/AppPerch/AppPerch.csproj` (`<Version>`) must match the newest entry below.
 
+## [Unreleased]
+
+### Added
+- **Attention alerts.** When an app flashes its taskbar button to get your attention (a new Teams or chat message, an incoming call, a reminder), its dock icon bounces and then stays highlighted in orange, with an orange running indicator, until you switch to one of its windows or close it. Choose *Bounce, then highlight*, *Pulse, then highlight*, *Highlight only* or *Do nothing* in Settings → Behavior → Running apps. A dialog that flashes highlights its app. Apps that only change their taskbar badge (an unread count) without flashing don't trigger it, because Windows doesn't let other programs read those badges.
+- **Volume widget.** Shows the default playback device's volume as a speaker with one to three waves and a percentage, or *Muted* in red. Scroll over it to change the volume in 2% steps (turning it up unmutes), click to mute or unmute, and right-click for the volume mixer and sound settings. Hover shows the device name. Changes made elsewhere show within a second, and a new default device (headset plugged in) within a few seconds.
+
+### Build
+- CI starts the published exe with `--smoke-test` on Windows: it checks that the docks and tray menu are there, opens Settings on every tab, and fails the build on any error, including startup exceptions that the app otherwise logs and survives (the 1.1.0 failure).
+
 ## [1.1.1] - 2026-12-22
 
 ### Fixed

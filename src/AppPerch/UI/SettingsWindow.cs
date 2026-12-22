@@ -477,6 +477,15 @@ public sealed class SettingsWindow : Window
             Check("Mouse wheel over an app cycles its windows", () => _s.WheelCyclesWindows, v => _s.WheelCyclesWindows = v),
             Check("Show live window previews on hover", () => _s.ShowWindowPreviews, v => _s.ShowWindowPreviews = v),
             SliderRow("Preview delay (ms)", 100, 2000, 50, () => _s.PreviewDelayMs, v => _s.PreviewDelayMs = (int)v),
+            EnumRow("When an app needs attention", () => _s.AttentionAlert, v => _s.AttentionAlert = v, v => v switch
+            {
+                AttentionAlert.Bounce => "Bounce, then highlight",
+                AttentionAlert.Pulse => "Pulse, then highlight",
+                AttentionAlert.HighlightOnly => "Highlight only",
+                _ => "Do nothing",
+            }),
+            Note("Apps ask for attention by flashing their taskbar button, for example on a new chat message or an incoming call. " +
+                 "The icon stays highlighted in orange until you switch to the app."),
             Header("Launching"),
             EnumRow("Launch animation", () => _s.LaunchAnimation, v => _s.LaunchAnimation = v),
             Note("Shift+click: new instance. Ctrl+Shift+click: run as administrator. Drop files onto an app to open them with it; drop files or folders between icons to pin them."));
