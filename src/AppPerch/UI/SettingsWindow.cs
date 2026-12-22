@@ -873,6 +873,9 @@ public sealed class SettingsWindow : Window
     {
         _tabs.SelectedIndex = 3;
         int idx = _s.Items.FindIndex(i => i.Id == id);
+        // The item may have been added from the dock while Settings was open (e.g. a new weather widget's
+        // "Set location…"), so bring the list up to date first.
+        if (_itemList != null && _itemList.Items.Count != _s.Items.Count) RefreshItemList(keepSelection: false);
         if (_itemList != null && idx >= 0) _itemList.SelectedIndex = idx;
     }
 
@@ -1077,6 +1080,9 @@ public sealed class SettingsWindow : Window
     /// Smoke test: buttons on the shown tab that are cut off by the layout (a cell or panel clipping them),
     /// not counting scrolling. Returns their captions.
     /// </summary>
+    /// <summary>Smoke test: the item whose editor is shown, if any.</summary>
+    public DockItem? SelectedItem => _itemList?.SelectedIndex is int i and >= 0 && i < _s.Items.Count ? _s.Items[i] : null;
+
     public List<string> FindClippedButtons()
     {
         UpdateLayout();
@@ -1101,7 +1107,12 @@ public sealed class SettingsWindow : Window
         DependencyObject? node = VisualTreeHelper.GetParent(e);
         while (node is Visual && node is not Window)
         {
-            if (node is ScrollContentPresenter) return false; // scrolled out of view is fine
+            if (node is ScrollContentPresenter viewport)
+            {
+                // Scrolled out of view vertically is fine; sticking out sideways past the viewport is not.
+                var r = e.TransformToAncestor(viewport).TransformBounds(bounds);
+                return r.Left < -1 || r.Right > viewport.ActualWidth + 1;
+            }
             if (node is FrameworkElement fe && LayoutInformation.GetLayoutClip(fe) is { } clip)
             {
                 var r = e.TransformToAncestor(fe).TransformBounds(bounds);

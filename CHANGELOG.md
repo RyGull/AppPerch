@@ -7,6 +7,7 @@ The version in `src/AppPerch/AppPerch.csproj` (`<Version>`) must match the newes
 
 ### Fixed
 - **Weather widget: the Find button was missing** in Settings → Items. The Location box and the button were wider than the settings column, so the button was cut off. The box now shares the row with the button like the *Browse…* rows. Pressing Enter in the box also searches.
+- *Set location…* (or clicking a new weather widget) didn't select the widget in Settings → Items when Settings was already open and the widget had been added from the dock since. The item list now catches up first.
 
 ### Changed
 - The empty Location box shows an example (*e.g. Anytown or 00000*) in grey.

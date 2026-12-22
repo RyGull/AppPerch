@@ -126,7 +126,13 @@ public sealed class App : Application
                 main.ApplySettings();
                 ShowSettings(main, selectItemId: item.Id, tab: "Items");
             });
-            steps.Enqueue(() => CheckLayout($"Settings › Items › {kind} widget"));
+            steps.Enqueue(() =>
+            {
+                Log.Write($"Smoke test: Settings › Items › {kind} widget");
+                if (_settingsWindow?.SelectedItem is not { Kind: DockItemKind.Widget } shown || shown.Widget != kind)
+                    failures.Add($"Settings › Items didn't show the new {kind} widget");
+                CheckLayout($"Settings › Items › {kind} widget");
+            });
         }
         steps.Enqueue(() =>
         {
