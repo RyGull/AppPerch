@@ -3,7 +3,7 @@
 All notable changes to AppPerch are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/AppPerch/AppPerch.csproj` (`<Version>`) must match the newest entry below.
 
-## [Unreleased]
+## [1.1.0] - 2026-12-22
 
 ### Added
 - **Built-in updater.** AppPerch checks its GitHub releases a minute after it starts and once a day, and shows a notification when a new version is out. Install it from the notification, the tray menu (*Install AppPerch x.y.z…*) or Settings → About, which also has *Check for updates*, a switch to turn the checks off, and an opt-in *Install updates automatically*.
