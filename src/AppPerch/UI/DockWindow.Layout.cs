@@ -400,7 +400,7 @@ public sealed partial class DockWindow
     private void UpdateWidgets()
     {
         _widgetTick++;
-        bool needCpu = false, needMem = false, needBin = false, needBattery = false, needGpu = false, needTemps = false, needNet = false, needKill = false, needVolume = false;
+        bool needCpu = false, needMem = false, needBin = false, needBattery = false, needGpu = false, needTemps = false, needNet = false, needKill = false, needVolume = false, needMedia = false;
         foreach (var e in _entries)
         {
             if (e.Item.Kind != DockItemKind.Widget) continue;
@@ -420,6 +420,8 @@ public sealed partial class DockWindow
                 case WidgetKind.Network: needNet = true; break;
                 case WidgetKind.KillSwitch: needKill = true; break;
                 case WidgetKind.Volume: needVolume = true; break;
+                case WidgetKind.Media: needMedia = true; break;
+                case WidgetKind.Weather: WeatherService.Get(e.Item); break; // refreshes every 15 minutes
             }
         }
 
@@ -451,6 +453,7 @@ public sealed partial class DockWindow
         if (needBattery && _widgetTick % 10 == 1) _widgetState.Battery = SystemMetrics.Battery();
         if (needKill && (_widgetState.Adapters == null || _widgetTick % 4 == 0)) RefreshAdapters();
         if (needVolume) ReadVolume();
+        if (needMedia) MediaService.Get();
 
         _widgetState.Fahrenheit = _settings.TemperatureFahrenheit;
         _widgetState.NetworkBits = _settings.NetworkBits;

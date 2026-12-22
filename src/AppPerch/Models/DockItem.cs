@@ -7,7 +7,7 @@ namespace AppPerch.Models;
 
 public enum DockItemKind { App, Stack, Separator, Widget }
 
-public enum WidgetKind { Clock, Cpu, Memory, RecycleBin, Power, ShowDesktop, Battery, Gpu, CpuTemp, GpuTemp, MemoryTemp, Network, CpuCombo, GpuCombo, MemoryCombo, Snip, KillSwitch, Volume }
+public enum WidgetKind { Clock, Cpu, Memory, RecycleBin, Power, ShowDesktop, Battery, Gpu, CpuTemp, GpuTemp, MemoryTemp, Network, CpuCombo, GpuCombo, MemoryCombo, Snip, KillSwitch, Volume, Weather, Media }
 
 public enum ClockClick { CalendarFlyout, OutlookCalendar, ClockApp }
 
@@ -54,6 +54,11 @@ public sealed class DockItem
     /// <summary>Kill switch: also disable Wi-Fi adapters, not just Ethernet.</summary>
     public bool KillSwitchWifi { get; set; }
 
+    /// <summary>Weather: place name as shown (e.g. "Dallas, Texas, United States"), and its coordinates.</summary>
+    public string? WeatherPlace { get; set; }
+    public double? WeatherLatitude { get; set; }
+    public double? WeatherLongitude { get; set; }
+
     /// <summary>Clock: what a click opens.</summary>
     public ClockClick ClockClick { get; set; } = ClockClick.CalendarFlyout;
 
@@ -87,6 +92,8 @@ public sealed class DockItem
                     WidgetKind.Snip => "Snipping Tool",
                     WidgetKind.KillSwitch => "Network kill switch",
                     WidgetKind.Volume => "Volume",
+                    WidgetKind.Weather => "Weather",
+                    WidgetKind.Media => "Now playing",
                     _ => Widget.ToString(),
                 },
                 DockItemKind.Separator => string.Empty,

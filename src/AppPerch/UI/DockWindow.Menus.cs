@@ -380,7 +380,38 @@ public sealed partial class DockWindow
                 menu.Items.Add(Item("Volume mixer", () => AppLauncher.Open("ms-settings:apps-volume")));
                 menu.Items.Add(Item("Sound settings", () => AppLauncher.Open("ms-settings:sound")));
                 break;
+            case WidgetKind.Weather:
+            {
+                var it = entry.Item;
+                menu.Items.Add(Item("Open the Weather app", () => AppLauncher.Open("msnweather:")));
+                menu.Items.Add(Item("Refresh now", () => { WeatherService.Refresh(it); WeatherService.Get(it); }, enabled: it.WeatherLatitude != null));
+                menu.Items.Add(Item("Set location…", () => App.Instance.ShowSettings(this, selectItemId: it.Id, tab: "Items")));
+                menu.Items.Add(Item("Show in °F", () => { _settings.TemperatureFahrenheit = !_settings.TemperatureFahrenheit; SaveAndRebuild(); UpdateWidgets(); },
+                    check: _settings.TemperatureFahrenheit));
+                break;
+            }
+            case WidgetKind.Media:
+            {
+                var m = MediaService.Current;
+                menu.Items.Add(Item("Previous track", () => _ = MediaService.Previous(), enabled: m?.CanPrevious == true));
+                menu.Items.Add(Item(m?.Playing == true ? "Pause" : "Play", () => _ = MediaService.TogglePlayPause(), enabled: m != null));
+                menu.Items.Add(Item("Next track", () => _ = MediaService.Next(), enabled: m?.CanNext == true));
+                if (m != null && m.AppName.Length > 0)
+                    menu.Items.Add(Item($"Show {m.AppName}", () => ShowMediaApp(m.AppId)));
+                break;
+            }
         }
+    }
+
+    /// <summary>Brings the media session's app to the front: its window if it has one, otherwise starts a packaged app.</summary>
+    private void ShowMediaApp(string appId)
+    {
+        var window = _tracker.Windows.FirstOrDefault(w =>
+            string.Equals(_tracker.AumidFor(w), appId, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(System.IO.Path.GetFileName(w.ExePath), appId, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(System.IO.Path.GetFileNameWithoutExtension(w.ExePath), appId, StringComparison.OrdinalIgnoreCase));
+        if (window != null) WindowTracker.Activate(window);
+        else if (appId.Contains('!')) AppLauncher.Open(@"shell:AppsFolder\" + appId);
     }
 
     private static void Confirm(string text, Action action)

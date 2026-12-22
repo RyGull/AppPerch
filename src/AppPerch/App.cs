@@ -77,6 +77,18 @@ public sealed class App : Application
         var failures = new List<string>();
         var steps = new Queue<Action>();
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        string? mediaProblem = null;
+
+        // The media widget's WinRT projection must load in the single-file build. Windows may still refuse
+        // the session manager on a server image, so only a missing or broken projection fails the test.
+        async System.Threading.Tasks.Task ProbeMedia()
+        {
+            var ex = await MediaService.ProbeAsync();
+            if (ex == null) Log.Write("Smoke test: media controls OK");
+            else if (ex is FileNotFoundException or FileLoadException or TypeLoadException or TypeInitializationException or MissingMethodException)
+                mediaProblem = ex.GetType().Name + ": " + ex.Message;
+            else Log.Write("Smoke test: media controls not available on this system: " + ex.Message);
+        }
         steps.Enqueue(() =>
         {
             Log.Write("Smoke test: checking docks and tray");
@@ -84,6 +96,8 @@ public sealed class App : Application
             if (_docks.Any(d => !d.IsVisible)) failures.Add("a dock isn't visible");
             if (_tray?.ContextMenuStrip == null || _tray.ContextMenuStrip.Items.Count == 0) failures.Add("the tray icon has no menu");
             _ = AudioVolume.Read();
+            foreach (var d in _docks) d.SmokeRenderWidgets();
+            _ = ProbeMedia();
             ShowSettings();
             if (_settingsWindow == null) failures.Add("Settings didn't open");
         });
@@ -95,6 +109,7 @@ public sealed class App : Application
             });
         steps.Enqueue(() =>
         {
+            if (mediaProblem != null) failures.Add("media controls: " + mediaProblem);
             timer.Stop();
             _settingsWindow?.Close();
             if (Program.UnhandledErrors > 0) failures.Add($"{Program.UnhandledErrors} unhandled exception(s), see the log");

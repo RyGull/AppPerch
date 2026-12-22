@@ -8,9 +8,14 @@ The version in `src/AppPerch/AppPerch.csproj` (`<Version>`) must match the newes
 ### Added
 - **Attention alerts.** When an app flashes its taskbar button to get your attention (a new Teams or chat message, an incoming call, a reminder), its dock icon bounces and then stays highlighted in orange, with an orange running indicator, until you switch to one of its windows or close it. Choose *Bounce, then highlight*, *Pulse, then highlight*, *Highlight only* or *Do nothing* in Settings → Behavior → Running apps. A dialog that flashes highlights its app. Apps that only change their taskbar badge (an unread count) without flashing don't trigger it, because Windows doesn't let other programs read those badges.
 - **Volume widget.** Shows the default playback device's volume as a speaker with one to three waves and a percentage, or *Muted* in red. Scroll over it to change the volume in 2% steps (turning it up unmutes), click to mute or unmute, and right-click for the volume mixer and sound settings. Hover shows the device name. Changes made elsewhere show within a second, and a new default device (headset plugged in) within a few seconds.
+- **Weather widget.** Current conditions as a symbol (sun or moon, clouds, rain, snow, fog, thunder) and the temperature. Hover for the conditions, feels-like temperature, today's high and low, humidity and wind. Set the place in Settings → Items (type a city or postal code and press *Find*, then pick the match); a new weather widget shows *Set place* until then, and clicking it opens that page. Afterwards a click opens the Windows Weather app. °C or °F follows the dock's *Show in °F* option, also in the widget's right-click menu, which also has *Refresh now*. Data comes from [Open-Meteo](https://open-meteo.com) (no account or key) and only the place's coordinates are sent, every 15 minutes while the widget is on a dock.
+- **Now playing widget.** Shows the album art of whatever Windows' media controls show (Spotify, browsers, Media Player and other apps that report their playback), with a pause or play badge. Click to play or pause, middle-click for the next track, and right-click for previous / next and to bring the playing app to the front. Hover shows the title, artist and app.
+
+### Changed
+- AppPerch now targets the Windows 10 SDK (`net10.0-windows10.0.19041.0`) for the media widget's Windows API, and needs Windows 10 version 1809 or later. Downloads are a little larger.
 
 ### Build
-- CI starts the published exe with `--smoke-test` on Windows: it checks that the docks and tray menu are there, opens Settings on every tab, and fails the build on any error, including startup exceptions that the app otherwise logs and survives (the 1.1.0 failure).
+- CI starts the published exe with `--smoke-test` on Windows: it checks that the docks and tray menu are there, draws every widget, loads the media controls API, opens Settings on every tab, and fails the build on any error, including startup exceptions that the app otherwise logs and survives (the 1.1.0 failure).
 
 ## [1.1.1] - 2026-12-22
 

@@ -981,6 +981,8 @@ public sealed class SettingsWindow : Window
                         _ => "Clock app",
                     }));
                 }
+                else if (item.Widget == WidgetKind.Weather)
+                    AddWeatherLocationEditor(p, item);
                 break;
             default:
                 p.Children.Add(Note("Separators group icons. Drag them like any other item."));
@@ -988,6 +990,70 @@ public sealed class SettingsWindow : Window
         }
         _itemEditor.Content = p;
         _loading = false;
+    }
+
+    /// <summary>Weather widget: search for a place by name or postal code and pick one of the matches.</summary>
+    private void AddWeatherLocationEditor(Panel p, DockItem item)
+    {
+        var status = new TextBlock
+        {
+            Text = item.WeatherPlace != null ? "Location: " + item.WeatherPlace : "No location set yet.",
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 4, 0, 4),
+        };
+        var box = new TextBox { MinWidth = 220, Margin = new Thickness(0, 4, 8, 4), VerticalContentAlignment = VerticalAlignment.Center };
+        var results = new ComboBox { MinWidth = 320, HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed };
+        Button? find = null;
+
+        async void Search()
+        {
+            var query = box.Text.Trim();
+            if (query.Length < 2) return;
+            status.Text = "Searching…";
+            find!.IsEnabled = false;
+            try
+            {
+                var places = await WeatherService.SearchAsync(query);
+                results.Items.Clear();
+                foreach (var place in places) results.Items.Add(place);
+                results.Visibility = places.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                if (places.Count == 0) status.Text = $"No places found for \"{query}\". Try a city name, or add the country after a comma.";
+                else results.SelectedIndex = 0; // sets the location; pick another match from the list if it's the wrong place
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Place search failed: " + ex.Message);
+                status.Text = "Search failed: couldn't reach Open-Meteo.";
+            }
+            finally
+            {
+                find.IsEnabled = true;
+            }
+        }
+
+        results.SelectionChanged += (_, _) =>
+        {
+            if (results.SelectedItem is not WeatherPlace place) return;
+            item.WeatherPlace = place.Name;
+            item.WeatherLatitude = Math.Round(place.Latitude, 4);
+            item.WeatherLongitude = Math.Round(place.Longitude, 4);
+            status.Text = "Location: " + place.Name;
+            Changed();
+        };
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.Enter) Search();
+        };
+        find = Btn("Find", Search);
+
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(box);
+        row.Children.Add(find);
+        p.Children.Add(Row("Location", row));
+        p.Children.Add(Row("", results));
+        p.Children.Add(status);
+        p.Children.Add(Note("Type a city or postal code and press Find. Weather comes from Open-Meteo (open-meteo.com), place names from GeoNames. " +
+                            "Only the place's coordinates are sent, every 15 minutes while the widget is on a dock. °C or °F follows the widget's right-click menu."));
     }
 
     private string? BrowseFile()

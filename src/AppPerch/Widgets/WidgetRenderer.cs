@@ -118,6 +118,8 @@ public static class WidgetRenderer
             case WidgetKind.KillSwitch: DrawKillSwitch(dc, r, theme, e.Item, s, pixelsPerDip); break;
             case WidgetKind.MemoryCombo: DrawCombo(dc, r, theme, s.MemoryLoad, s.MemoryTemp, "RAM", 55, 70, s, pixelsPerDip, null); break;
             case WidgetKind.Volume: DrawVolume(dc, r, theme, s, pixelsPerDip); break;
+            case WidgetKind.Weather: DrawWeather(dc, r, theme, e.Item, s, pixelsPerDip); break;
+            case WidgetKind.Media: DrawMedia(dc, r, theme, pixelsPerDip); break;
         }
     }
 
@@ -138,6 +140,12 @@ public static class WidgetRenderer
         WidgetKind.Volume => s.Volume is { } v
             ? (v.muted ? "Volume muted" : $"Volume {v.level:P0}") + (s.VolumeDevice != null ? $" – {s.VolumeDevice}" : "")
             : "No playback device",
+        WidgetKind.Weather => WeatherService.Get(item) is { } w
+            ? $"{item.WeatherPlace}: {FormatTemp(w.Temperature, s.Fahrenheit)}, {WeatherService.Describe(w.Code)}"
+            : item.WeatherPlace ?? "Weather – no location set",
+        WidgetKind.Media => MediaService.Current is { } m && (m.Title.Length > 0 || m.Artist.Length > 0)
+            ? (m.Artist.Length > 0 ? $"{m.Title} – {m.Artist}" : m.Title)
+            : "Nothing playing",
         _ => item.DisplayName,
     };
 
@@ -181,6 +189,27 @@ public static class WidgetRenderer
                 return $"Network\nDownload  {NetworkMonitor.Format(s.NetDown, s.NetworkBits)}\nUpload  {NetworkMonitor.Format(s.NetUp, s.NetworkBits)}";
             case WidgetKind.Clock:
                 return $"{s.Now.ToString("dddd", CultureInfo.CurrentCulture)}\n{s.Now.ToString("D", CultureInfo.CurrentCulture)}";
+            case WidgetKind.Weather:
+            {
+                if (item.WeatherLatitude == null) return "Weather\nNo location set\nRight-click → Set location…";
+                var w = WeatherService.Get(item);
+                if (w == null)
+                    return $"Weather – {item.WeatherPlace}\n" + (WeatherService.Error(item) is { } err ? $"Not available: {err}" : "Loading…");
+                string wind = s.Fahrenheit ? $"{w.WindKmh / 1.609344:0} mph" : $"{w.WindKmh:0} km/h";
+                return $"Weather – {item.WeatherPlace}\n{WeatherService.Describe(w.Code)}" +
+                       $"\nNow  {FormatTemp(w.Temperature, s.Fahrenheit)} (feels like {FormatTemp(w.FeelsLike, s.Fahrenheit)})" +
+                       $"\nToday  {FormatTemp(w.High, s.Fahrenheit)} / {FormatTemp(w.Low, s.Fahrenheit)}" +
+                       $"\nHumidity  {w.Humidity}%, wind {wind}" +
+                       $"\nUpdated {w.FetchedAt.ToLocalTime():t} from Open-Meteo";
+            }
+            case WidgetKind.Media:
+            {
+                if (MediaService.Current is not { } m || (m.Title.Length == 0 && m.Artist.Length == 0))
+                    return "Now playing\nNothing is playing";
+                var lines = $"Now playing{(m.AppName.Length > 0 ? " – " + m.AppName : "")}\n{(m.Title.Length > 0 ? m.Title : "Untitled")}";
+                if (m.Artist.Length > 0) lines += $"\n{m.Artist}";
+                return lines + (m.Playing ? "\nClick to pause, middle-click for the next track" : "\nPaused – click to play");
+            }
             case WidgetKind.Volume:
                 if (s.Volume is not { } vol) return "Volume\nNo playback device";
                 return $"Volume\nLevel  {vol.level:P0}{(vol.muted ? " (muted)" : "")}" +
@@ -689,6 +718,181 @@ public static class WidgetRenderer
 
         string text = s.Volume == null ? "–" : muted ? "Muted" : $"{level * 100:0}%";
         Centered(dc, Text(text, r.Height * 0.16, muted ? red : fg, FontWeights.SemiBold, ppd), r.Left + r.Width / 2, r.Top + r.Height * 0.8);
+    }
+
+    /// <summary>Weather symbol for the current conditions with the temperature underneath.</summary>
+    private static void DrawWeather(DrawingContext dc, Rect r, DockTheme theme, DockItem item, WidgetState s, double ppd)
+    {
+        Tile(dc, r, theme);
+        var fg = Fg(theme);
+        var dim = Color.FromArgb(0x90, fg.R, fg.G, fg.B);
+        var center = new Point(r.Left + r.Width / 2, r.Top + r.Height * 0.38);
+        double size = r.Width * 0.5;
+
+        if (item.WeatherLatitude == null)
+        {
+            dc.PushOpacity(0.45);
+            DrawWeatherSymbol(dc, center, size, 2, true, theme);
+            dc.Pop();
+            Centered(dc, Text("Set place", r.Height * 0.12, dim, FontWeights.SemiBold, ppd), center.X, r.Top + r.Height * 0.8);
+            return;
+        }
+
+        var w = WeatherService.Get(item);
+        if (w == null)
+        {
+            dc.PushOpacity(0.45);
+            DrawWeatherSymbol(dc, center, size, 3, true, theme);
+            dc.Pop();
+            Centered(dc, Text("–°", r.Height * 0.2, dim, FontWeights.SemiBold, ppd), center.X, r.Top + r.Height * 0.78);
+            return;
+        }
+
+        DrawWeatherSymbol(dc, center, size, w.Code, w.IsDay, theme);
+        double t = s.Fahrenheit ? w.Temperature * 9 / 5 + 32 : w.Temperature;
+        Centered(dc, Text($"{t:0}°", r.Height * 0.22, fg, FontWeights.SemiBold, ppd), center.X, r.Top + r.Height * 0.78);
+    }
+
+    /// <summary>Sun or moon, cloud, rain, snow, fog or lightning for a WMO weather code, in a box of the given size.</summary>
+    private static void DrawWeatherSymbol(DrawingContext dc, Point c, double size, int code, bool isDay, DockTheme theme)
+    {
+        var sunColor = Color.FromRgb(0xFF, 0xC2, 0x2E);
+        var moonColor = Color.FromRgb(0xE8, 0xE2, 0xB8);
+        var cloudColor = theme.IsDark ? Color.FromRgb(0xE4, 0xE8, 0xEE) : Color.FromRgb(0x9A, 0xA4, 0xB1);
+        var rainColor = Color.FromRgb(0x3E, 0x9B, 0xF0);
+        bool clear = code is 0 or 1, partly = code == 2;
+        bool fog = code is 45 or 48;
+        bool rain = code is >= 51 and <= 67 or >= 80 and <= 82;
+        bool snow = code is >= 71 and <= 77 or 85 or 86;
+        bool thunder = code >= 95;
+
+        void Sun(Point p, double rad)
+        {
+            var b = new SolidColorBrush(sunColor);
+            var ray = new Pen(b, rad * 0.28) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            for (int i = 0; i < 8; i++)
+            {
+                double a = i * Math.PI / 4;
+                dc.DrawLine(ray, new Point(p.X + Math.Cos(a) * rad * 1.35, p.Y + Math.Sin(a) * rad * 1.35),
+                    new Point(p.X + Math.Cos(a) * rad * 1.75, p.Y + Math.Sin(a) * rad * 1.75));
+            }
+            dc.DrawEllipse(b, null, p, rad, rad);
+        }
+
+        void Moon(Point p, double rad)
+        {
+            var moon = new CombinedGeometry(GeometryCombineMode.Exclude,
+                new EllipseGeometry(p, rad, rad), new EllipseGeometry(new Point(p.X + rad * 0.55, p.Y - rad * 0.35), rad * 0.85, rad * 0.85));
+            dc.DrawGeometry(new SolidColorBrush(moonColor), null, moon);
+        }
+
+        void Cloud(Point p, double w)
+        {
+            var b = new SolidColorBrush(cloudColor);
+            double h = w * 0.36;
+            dc.DrawRoundedRectangle(b, null, new Rect(p.X - w / 2, p.Y - h / 2, w, h), h / 2, h / 2);
+            dc.DrawEllipse(b, null, new Point(p.X - w * 0.14, p.Y - h * 0.45), w * 0.22, w * 0.22);
+            dc.DrawEllipse(b, null, new Point(p.X + w * 0.13, p.Y - h * 0.55), w * 0.27, w * 0.27);
+        }
+
+        if (clear)
+        {
+            if (isDay) Sun(c, size * 0.22); else Moon(c, size * 0.32);
+            return;
+        }
+
+        var cloudAt = new Point(c.X, c.Y + size * (rain || snow || thunder ? -0.06 : 0.06));
+        if (partly)
+        {
+            var behind = new Point(c.X + size * 0.16, c.Y - size * 0.16);
+            if (isDay) Sun(behind, size * 0.16); else Moon(behind, size * 0.24);
+        }
+        Cloud(cloudAt, size * (partly ? 0.78 : 0.9));
+
+        double below = cloudAt.Y + size * 0.22;
+        if (rain)
+        {
+            var pen = new Pen(new SolidColorBrush(rainColor), size * 0.07) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            for (int i = -1; i <= 1; i++)
+                dc.DrawLine(pen, new Point(c.X + i * size * 0.22, below), new Point(c.X + i * size * 0.22 - size * 0.06, below + size * 0.18));
+        }
+        else if (snow)
+        {
+            var flake = new SolidColorBrush(theme.IsDark ? Colors.White : rainColor);
+            for (int i = -1; i <= 1; i++)
+                dc.DrawEllipse(flake, null, new Point(c.X + i * size * 0.22, below + size * (i == 0 ? 0.14 : 0.06)), size * 0.055, size * 0.055);
+        }
+        else if (thunder)
+        {
+            var bolt = new StreamGeometry();
+            using (var ctx = bolt.Open())
+            {
+                ctx.BeginFigure(new Point(c.X + size * 0.04, below - size * 0.04), true, true);
+                ctx.LineTo(new Point(c.X - size * 0.12, below + size * 0.14), true, false);
+                ctx.LineTo(new Point(c.X, below + size * 0.14), true, false);
+                ctx.LineTo(new Point(c.X - size * 0.06, below + size * 0.3), true, false);
+                ctx.LineTo(new Point(c.X + size * 0.14, below + size * 0.08), true, false);
+                ctx.LineTo(new Point(c.X + size * 0.02, below + size * 0.08), true, false);
+            }
+            bolt.Freeze();
+            dc.DrawGeometry(new SolidColorBrush(sunColor), null, bolt);
+        }
+        else if (fog)
+        {
+            var pen = new Pen(new SolidColorBrush(cloudColor), size * 0.06) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            dc.DrawLine(pen, new Point(c.X - size * 0.38, below + size * 0.04), new Point(c.X + size * 0.3, below + size * 0.04));
+            dc.DrawLine(pen, new Point(c.X - size * 0.26, below + size * 0.16), new Point(c.X + size * 0.4, below + size * 0.16));
+        }
+    }
+
+    /// <summary>Album art (or a music note) with a play/pause badge showing the current state.</summary>
+    private static void DrawMedia(DrawingContext dc, Rect r, DockTheme theme, double ppd)
+    {
+        var m = MediaService.Current;
+        double rad = r.Width * 0.22;
+        if (m?.Art != null)
+        {
+            dc.PushClip(new RectangleGeometry(r, rad, rad));
+            var art = m.Art;
+            double scale = Math.Max(r.Width / Math.Max(1, art.Width), r.Height / Math.Max(1, art.Height));
+            double aw = art.Width * scale, ah = art.Height * scale;
+            dc.DrawImage(art, new Rect(r.Left + (r.Width - aw) / 2, r.Top + (r.Height - ah) / 2, aw, ah));
+            dc.Pop();
+            dc.DrawRoundedRectangle(null, new Pen(new SolidColorBrush(Color.FromArgb(0x40, 255, 255, 255)), Math.Max(0.6, r.Width / 80)), r, rad, rad);
+        }
+        else
+        {
+            Tile(dc, r, theme);
+            var fg = Fg(theme);
+            var note = m == null ? Color.FromArgb(0x70, fg.R, fg.G, fg.B) : theme.WidgetAcc;
+            Centered(dc, Text("♫", r.Height * 0.48, note, FontWeights.Normal, ppd), r.Left + r.Width / 2, r.Top + r.Height * 0.46);
+        }
+        if (m == null) return;
+
+        // State badge in the corner: pause bars while playing, a play triangle while paused.
+        double b = r.Width * 0.36;
+        var bc = new Point(r.Right - b * 0.62, r.Bottom - b * 0.62);
+        dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(0xC8, 0x10, 0x10, 0x14)), new Pen(new SolidColorBrush(Color.FromArgb(0x60, 255, 255, 255)), Math.Max(0.6, r.Width / 90)), bc, b / 2, b / 2);
+        var white = Brushes.White;
+        if (m.Playing)
+        {
+            double bw = b * 0.13, bh = b * 0.42;
+            dc.DrawRectangle(white, null, new Rect(bc.X - bw * 1.5, bc.Y - bh / 2, bw, bh));
+            dc.DrawRectangle(white, null, new Rect(bc.X + bw * 0.5, bc.Y - bh / 2, bw, bh));
+        }
+        else
+        {
+            double th = b * 0.44;
+            var tri = new StreamGeometry();
+            using (var ctx = tri.Open())
+            {
+                ctx.BeginFigure(new Point(bc.X - th * 0.35, bc.Y - th / 2), true, true);
+                ctx.LineTo(new Point(bc.X + th * 0.5, bc.Y), true, false);
+                ctx.LineTo(new Point(bc.X - th * 0.35, bc.Y + th / 2), true, false);
+            }
+            tri.Freeze();
+            dc.DrawGeometry(white, null, tri);
+        }
     }
 
     private static void DrawBattery(DrawingContext dc, Rect r, DockTheme theme, WidgetState s, double ppd)

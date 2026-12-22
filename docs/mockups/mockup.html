@@ -301,6 +301,31 @@ function widget(kind, w, dark) {
       s += `<path d="M${x0},${y0}A${r},${r} 0 0 1 ${x1},${y1}" fill="none" stroke="${i < waves ? acc : (dark ? 'rgba(255,255,255,.22)' : 'rgba(26,26,26,.22)')}" stroke-width="${w * .05}" stroke-linecap="round"/>`;
     }
     s += T(cx, w * 0.8, w * 0.16, fg, Math.round(level * 100) + '%');
+  } else if (kind === 'weather') {
+    // Partly cloudy by day (WidgetRenderer.DrawWeatherSymbol, code 2), temperature underneath
+    s += tile(w, dark);
+    const size = w * 0.5, c = [cx, w * 0.38], sun = '#FFC22E', cloud = dark ? '#E4E8EE' : '#9AA4B1';
+    const sc = [c[0] + size * .16, c[1] - size * .16], sr = size * .16;
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      s += `<line x1="${sc[0] + Math.cos(a) * sr * 1.35}" y1="${sc[1] + Math.sin(a) * sr * 1.35}" x2="${sc[0] + Math.cos(a) * sr * 1.75}" y2="${sc[1] + Math.sin(a) * sr * 1.75}" stroke="${sun}" stroke-width="${sr * .28}" stroke-linecap="round"/>`;
+    }
+    s += `<circle cx="${sc[0]}" cy="${sc[1]}" r="${sr}" fill="${sun}"/>`;
+    const cw = size * .78, ch = cw * .36, cc = [c[0], c[1] + size * .06];
+    s += `<rect x="${cc[0] - cw / 2}" y="${cc[1] - ch / 2}" width="${cw}" height="${ch}" rx="${ch / 2}" fill="${cloud}"/>`;
+    s += `<circle cx="${cc[0] - cw * .14}" cy="${cc[1] - ch * .45}" r="${cw * .22}" fill="${cloud}"/><circle cx="${cc[0] + cw * .13}" cy="${cc[1] - ch * .55}" r="${cw * .27}" fill="${cloud}"/>`;
+    s += T(cx, w * 0.78, w * 0.22, fg, '54°');
+  } else if (kind === 'media') {
+    // Album art filling the tile, with the play/pause badge (WidgetRenderer.DrawMedia)
+    const rad = w * 0.22;
+    s += `<defs><linearGradient id="art${w}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF7A59"/><stop offset=".55" stop-color="#C2367A"/><stop offset="1" stop-color="#3A1C71"/></linearGradient></defs>
+      <rect width="${w}" height="${w}" rx="${rad}" fill="url(#art${w})"/>
+      <circle cx="${w * .38}" cy="${w * .4}" r="${w * .2}" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="${w * .04}"/>
+      <circle cx="${w * .38}" cy="${w * .4}" r="${w * .05}" fill="rgba(255,255,255,.5)"/>
+      <rect x=".5" y=".5" width="${w - 1}" height="${w - 1}" rx="${rad}" fill="none" stroke="rgba(255,255,255,.25)"/>`;
+    const b = w * .36, bx = w - b * .62, by = w - b * .62, bw = b * .13, bh = b * .42;
+    s += `<circle cx="${bx}" cy="${by}" r="${b / 2}" fill="rgba(16,16,20,.78)" stroke="rgba(255,255,255,.38)" stroke-width="${Math.max(.6, w / 90)}"/>
+      <rect x="${bx - bw * 1.5}" y="${by - bh / 2}" width="${bw}" height="${bh}" fill="#fff"/><rect x="${bx + bw * .5}" y="${by - bh / 2}" width="${bw}" height="${bh}" fill="#fff"/>`;
   } else if (kind === 'cputemp') {
     const c = 64;
     s += tile(w, dark);
@@ -526,7 +551,7 @@ if (view === 'hero') {
   const s = stage(1280, 290, 'wall-dusk');
   drawDock(s, {
     theme: 'Fluent Dark', S: 72, SP: 12, zoomFactor: 1.35, edgeGap: 14,
-    items: [{ widget: 'clock' }, { widget: 'cpucombo' }, { widget: 'gpucombo' }, { widget: 'ram' }, { widget: 'cputemp' }, { widget: 'net' }, { widget: 'volume' }, { widget: 'kill' }, { widget: 'killed' }],
+    items: [{ widget: 'clock' }, { widget: 'cpucombo' }, { widget: 'gpucombo' }, { widget: 'ram' }, { widget: 'cputemp' }, { widget: 'net' }, { widget: 'volume' }, { widget: 'weather' }, { widget: 'media' }, { widget: 'kill' }, { widget: 'killed' }],
     stretch: true, hoverIndex: 1, hoverLabel: 'CPU – 8-Core Processor\nUsage  34%\nTemperature  58°C',
   });
 } else if (view === 'settings') {

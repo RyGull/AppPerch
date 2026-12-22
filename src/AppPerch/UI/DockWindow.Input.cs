@@ -85,9 +85,16 @@ public sealed partial class DockWindow
 
         _surface.MouseDown += (_, e) =>
         {
-            if (e.ChangedButton != MouseButton.Middle || !_settings.MiddleClickNewInstance) return;
+            if (e.ChangedButton != MouseButton.Middle) return;
             var (u, _) = CursorUV();
             var entry = HitTest(u);
+            if (entry is { Item: { Kind: DockItemKind.Widget, Widget: WidgetKind.Media } })
+            {
+                _ = MediaService.Next();
+                e.Handled = true;
+                return;
+            }
+            if (!_settings.MiddleClickNewInstance) return;
             if (entry?.Item.Kind == DockItemKind.App)
             {
                 if (AppLauncher.Launch(entry.Item)) StartBounce(entry);
@@ -224,6 +231,13 @@ public sealed partial class DockWindow
             case WidgetKind.ShowDesktop: PowerActions.ShowDesktop(); break;
             case WidgetKind.Battery: AppLauncher.Open("ms-settings:batterysaver"); break;
             case WidgetKind.Volume: ToggleMute(); break;
+            case WidgetKind.Weather:
+                if (entry.Item.WeatherLatitude == null) App.Instance.ShowSettings(this, selectItemId: entry.Item.Id, tab: "Items");
+                else AppLauncher.Open("msnweather:");
+                break;
+            case WidgetKind.Media:
+                if (MediaService.Current != null) _ = MediaService.TogglePlayPause();
+                break;
         }
     }
 

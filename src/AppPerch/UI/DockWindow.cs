@@ -10,6 +10,7 @@ using System.Windows.Threading;
 using AppPerch.Models;
 using AppPerch.Native;
 using AppPerch.Services;
+using AppPerch.Widgets;
 
 namespace AppPerch.UI;
 
@@ -149,6 +150,23 @@ public sealed partial class DockWindow : Window
         // Detach before closing the owner: destroying an owner destroys the windows it owns.
         if (_hwnd != IntPtr.Zero) NativeMethods.SetWindowLongPtr(_hwnd, -8, IntPtr.Zero);
         _backdrop.Close();
+    }
+
+    /// <summary>Smoke test: draws every widget kind, with its hover text and menu title, into an off-screen visual.</summary>
+    public void SmokeRenderWidgets()
+    {
+        var visual = new DrawingVisual();
+        using var dc = visual.RenderOpen();
+        double x = 0;
+        foreach (var kind in Enum.GetValues<WidgetKind>())
+        {
+            var item = DockItem.CreateWidget(kind);
+            var entry = new DockEntry(item, true, item.Id);
+            WidgetRenderer.Draw(dc, entry, new Rect(x, 0, 64, 64), _theme, _widgetState, DipScale);
+            _ = WidgetRenderer.HoverText(item, _widgetState);
+            _ = WidgetRenderer.Tooltip(item, _widgetState);
+            x += 70;
+        }
     }
 
     /// <summary>After sleep / resume or a session switch, re-place both layers and repaint.</summary>
