@@ -348,13 +348,16 @@ public static partial class WidgetRenderer
         if (m.Artist.Length > 0)
             p.Dc.DrawText(p.MakeText(m.Artist, 14, p.Dim, FontWeights.Normal, w, 1), new Point(x, p.Y + title.Height));
 
-        // Transport: previous, play/pause, next, along the bottom of the art.
-        double cy = art.Bottom - 20, mid = x + w / 2;
+        p.Y += a + 10;
+
+        // Transport: previous, play/pause, next, in a row of their own under the art and the text, so a
+        // two-line title and the artist never run into them.
+        double cy = p.Y + 21, mid = (p.Left + p.Right) / 2;
         var glyph = new SolidColorBrush(p.Fg);
-        TransportButton(p, MediaPrevious, new Point(mid - 52, cy), 34, m.CanPrevious, false, dc => DrawSkip(dc, new Point(mid - 52, cy), 9, false, glyph));
-        TransportButton(p, MediaPlayPause, new Point(mid, cy), 40, m.CanPlayPause, true, dc => DrawPlayPause(dc, new Point(mid, cy), m.Playing, p.Bg));
-        TransportButton(p, MediaNext, new Point(mid + 52, cy), 34, m.CanNext, false, dc => DrawSkip(dc, new Point(mid + 52, cy), 9, true, glyph));
-        p.Y += a + 12;
+        TransportButton(p, MediaPrevious, new Point(mid - 64, cy), 36, m.CanPrevious, false, dc => DrawSkip(dc, new Point(mid - 64, cy), 9, false, glyph));
+        TransportButton(p, MediaPlayPause, new Point(mid, cy), 42, m.CanPlayPause, true, dc => DrawPlayPause(dc, new Point(mid, cy), m.Playing, p.Bg));
+        TransportButton(p, MediaNext, new Point(mid + 64, cy), 36, m.CanNext, false, dc => DrawSkip(dc, new Point(mid + 64, cy), 9, true, glyph));
+        p.Y += 52;
 
         // The playing app's own volume (its slider in the Windows volume mixer).
         string who = m.AppName.Length > 0 ? m.AppName : "this app";

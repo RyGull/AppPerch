@@ -47,7 +47,7 @@ public static class WidgetPanelSnapshots
             panels.Add(WidgetRenderer.BuildPanel(DockItem.CreateWidget(WidgetKind.Media), state, theme, 2.0, null, null, null)!);
             // Paused, no previous track, muted; and an app whose volume can't be found.
             panels.Add(WidgetRenderer.BuildPanel(DockItem.CreateWidget(WidgetKind.Media), state, theme, 2.0, null,
-                media with { Playing = false, CanPrevious = false, AppName = "Brave" }, (0.35, true))!);
+                media with { Playing = false, CanPrevious = false, AppName = "Brave", Title = "I'M BUILDING MY OWN MULTIPLAYER GAME FROM SCRATCH", Artist = "Example Streamer" }, (0.35, true))!);
             panels.Add(WidgetRenderer.BuildPanel(DockItem.CreateWidget(WidgetKind.Media), state, theme, 2.0, null,
                 media with { Art = null, AppName = "Example Player" }, null)!);
             panels.Add(WidgetRenderer.BuildPanel(DockItem.CreateWidget(WidgetKind.Weather), state, theme, 2.0, null, null, null)!);

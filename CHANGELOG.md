@@ -3,6 +3,11 @@
 All notable changes to AppPerch are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/AppPerch/AppPerch.csproj` (`<Version>`) must match the newest entry below.
 
+## [Unreleased]
+
+### Fixed
+- **Now playing panel: the play/pause button overlapped a long title.** When the title wrapped to two lines, the transport buttons ran into the artist name. They now sit in a row of their own under the album art.
+
 ## [1.3.1] - 2026-12-22
 
 ### Added
