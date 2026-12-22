@@ -140,7 +140,7 @@ public sealed partial class DockWindow
 
     private void RequestFrame()
     {
-        if (_rendering) return;
+        if (_rendering || _cleanedUp) return;
         _rendering = true;
         _lastFrameTime = Now;
         CompositionTarget.Rendering += OnRenderingFrame;

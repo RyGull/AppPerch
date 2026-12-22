@@ -35,10 +35,46 @@ public sealed partial class DockWindow
         {
             _menuOpenCount = Math.Max(0, _menuOpenCount - 1);
             _openMenus.Remove(menu);
+            if (_cleanedUp) return;
             _lastInZoneTime = Now;
             RequestFrame();
+            if (_openMenus.Count == 0 && _afterMenusClose != null)
+            {
+                var action = _afterMenusClose;
+                _afterMenusClose = null;
+                Dispatcher.BeginInvoke(action, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            }
         };
         return menu;
+    }
+
+    private Action? _afterMenusClose;
+
+    /// <summary>
+    /// Runs an action that closes windows (Exit, Remove dock) once every menu has closed. An open menu holds
+    /// mouse capture, and WPF closes a menu's popup asynchronously; exiting from inside the click handler
+    /// could leave the popup holding capture when the dispatcher shut down, which hangs WPF (see App.Exit).
+    /// </summary>
+    private void AfterMenusClose(Action action)
+    {
+        if (_openMenus.Count == 0)
+        {
+            Dispatcher.BeginInvoke(action, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            return;
+        }
+        _afterMenusClose = action;
+        foreach (var m in _openMenus.ToArray()) m.IsOpen = false;
+
+        // Fallback in case a menu never reports Closed.
+        var fallback = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        fallback.Tick += (_, _) =>
+        {
+            fallback.Stop();
+            if (_afterMenusClose != action) return;
+            _afterMenusClose = null;
+            action();
+        };
+        fallback.Start();
     }
 
     // ---------------------------------------------------------------- dismissing menus
@@ -383,10 +419,10 @@ public sealed partial class DockWindow
                 Item("Bottom", () => App.Instance.AddDock(DockEdge.Bottom, _settings.MonitorIndex)),
                 Item("Left", () => App.Instance.AddDock(DockEdge.Left, _settings.MonitorIndex)),
                 Item("Right", () => App.Instance.AddDock(DockEdge.Right, _settings.MonitorIndex))),
-            Item("Remove this dock", () => App.Instance.RemoveDock(this), enabled: !_settings.IsPrimary),
+            Item("Remove this dock", () => AfterMenusClose(() => App.Instance.RemoveDock(this)), enabled: !_settings.IsPrimary),
             new Separator(),
             Item("Settings…", () => App.Instance.ShowSettings(this)),
-            Item("Exit AppPerch", () => Application.Current.Shutdown()));
+            Item("Exit AppPerch", () => AfterMenusClose(App.Instance.Exit)));
         return dock;
     }
 

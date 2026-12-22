@@ -3,6 +3,12 @@
 All notable changes to AppPerch are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/AppPerch/AppPerch.csproj` (`<Version>`) must match the newest entry below.
 
+## [1.0.6] - 2026-12-22
+
+### Fixed
+- **Exit from the dock's right-click menu no longer hangs.** The cause was a WPF bug: if a window still holds mouse capture when WPF shuts down (an open menu does, and its popup closes after the click), WPF's stylus code waits forever for its pen thread, which has already stopped. AppPerch now releases mouse capture before it shuts down, and the dock menu's *Exit AppPerch* and *Remove this dock* wait until the menu has closed. The 10-second exit watchdog from 1.0.5 stays as a safety net.
+- A menu closing during shutdown no longer restarts a dock's animation loop after the dock has been torn down.
+
 ## [1.0.5] - 2026-12-22
 
 ### Fixed

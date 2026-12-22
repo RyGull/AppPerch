@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Windows;
 using Microsoft.Win32;
 using AppPerch.Models;
+using AppPerch.Native;
 using AppPerch.Services;
 using AppPerch.UI;
 using Forms = System.Windows.Forms;
@@ -76,6 +77,20 @@ public sealed class App : Application
         return dock;
     }
 
+    /// <summary>
+    /// Exit AppPerch (tray and dock menus). Releases mouse capture first: if a WPF window still holds
+    /// capture when the dispatcher shuts down, disposing it raises LostMouseCapture after WPF's pen thread
+    /// has stopped, and WPF's stylus code waits for that thread forever (PenThreadWorker.WorkerGetTabletsInfo).
+    /// The process then lives on with no dock and keeps the single-instance lock. Releasing capture while
+    /// everything is still running lets WPF handle the capture change normally.
+    /// </summary>
+    public void Exit()
+    {
+        System.Windows.Input.Mouse.Capture(null);
+        if (NativeMethods.GetCapture() != IntPtr.Zero) NativeMethods.ReleaseCapture();
+        Shutdown();
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         Log.Write("AppPerch exiting");
@@ -100,9 +115,9 @@ public sealed class App : Application
     }
 
     /// <summary>
-    /// WPF's own shutdown after OnExit has been seen to stall, leaving a process with no dock that still
-    /// holds the single-instance lock. Cleanup and saving take well under a second, so if the process is
-    /// still here 10 seconds after Exit it ends itself. The log shows whether cleanup had finished.
+    /// Safety net for shutdowns that still stall inside WPF (see <see cref="Exit"/>), for example a Windows
+    /// sign-out while a window holds mouse capture. Cleanup and saving take well under a second, so if the
+    /// process is still here 10 seconds after Exit it ends itself. The log shows whether cleanup had finished.
     /// </summary>
     private static void StartExitWatchdog()
     {
@@ -222,7 +237,7 @@ public sealed class App : Application
         menu.Items.Add("Open data folder", null, (_, _) => AppLauncher.Open(DockSettings.DataDirectory));
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add($"AppPerch {VersionString}", null, null!).Enabled = false;
-        menu.Items.Add("Exit", null, (_, _) => Shutdown());
+        menu.Items.Add("Exit", null, (_, _) => Exit());
     }
 
     // ---------------------------------------------------------------- settings
