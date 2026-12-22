@@ -47,6 +47,8 @@ public sealed class App : Application
         Log.Write($"AppPerch {VersionString} starting");
 
         Settings = DockSettings.Load();
+        // Before the tray and any settings window: both read its state.
+        Updates = new UpdateService(Dispatcher);
 
         // Start-at-sign-in is the Run key. That's the source of truth because the installer writes it.
         Settings.StartWithWindows = StartupService.IsEnabled();
@@ -256,7 +258,6 @@ public sealed class App : Application
 
     private void StartUpdates()
     {
-        Updates = new UpdateService(Dispatcher);
         UpdateService.CleanUpAfterUpdate();
 
         if (Program.LaunchedAfterUpdate)

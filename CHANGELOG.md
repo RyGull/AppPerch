@@ -3,6 +3,11 @@
 All notable changes to AppPerch are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/AppPerch/AppPerch.csproj` (`<Version>`) must match the newest entry below.
 
+## [1.1.1] - 2026-12-22
+
+### Fixed
+- **Settings opens again, and the tray icon responds.** In 1.1.0 the tray menu read the updater's state before the updater existed, so AppPerch's startup stopped part-way: the tray icon had no menu or click action, Settings failed to open from anywhere (its About page hit the same missing updater), update checks never ran, and the docks didn't refresh after sleep or unlock. The updater is now created before the tray and Settings use it. 1.1.0 can't update itself because of this, so install 1.1.1 by hand.
+
 ## [1.1.0] - 2026-12-22
 
 ### Added
