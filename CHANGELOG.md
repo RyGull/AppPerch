@@ -3,7 +3,7 @@
 All notable changes to AppPerch are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/AppPerch/AppPerch.csproj` (`<Version>`) must match the newest entry below.
 
-## [Unreleased]
+## [1.3.0] - 2026-12-22
 
 ### Fixed
 - **Lock items now covers every way of changing a dock.** Locking stopped adding apps, stacks and separators, but widgets could still be added from the right-click menu, a running app could still be pinned with *Pin to dock* or *Fix icon…*, and every add, move and remove button on Settings → Items still worked. Those are now greyed out on a locked dock, and Settings → Items says the items are locked. Item properties (icon, label, widget options) can still be changed.
