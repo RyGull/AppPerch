@@ -17,12 +17,18 @@ AppPerch is an independent project, written from scratch. It isn't affiliated wi
 </details>
 
 <details open>
+<summary><b>Hover panels</b></summary>
+
+![Widget hover panels in Fluent Dark: clock with a month calendar, CPU and GPU usage rings with temperature and 30-second graphs, memory, network, Recycle Bin, battery, volume, weather, the network kill switch, and now playing with previous, play/pause and next buttons and the app's volume slider](docs/images/hover-panels.png)
+</details>
+
+<details open>
 <summary><b>Settings</b></summary>
 
 ![One Settings window for every dock: the dock picker switching between the main and top docks on the General tab, and the sensor service status on the Widgets tab](docs/images/settings.png)
 </details>
 
-<sub>Images are mockups drawn from AppPerch's rendering code (`docs/mockups`). App icons are generic placeholders; AppPerch shows your real app icons.</sub>
+<sub>The dock, theme, widget and Settings images are mockups drawn from AppPerch's rendering code (`docs/mockups`); app icons are generic placeholders, and AppPerch shows your real app icons. The hover panels are rendered by AppPerch itself on Windows with sample data.</sub>
 
 ## Features
 
@@ -30,9 +36,12 @@ AppPerch is an independent project, written from scratch. It isn't affiliated wi
 - **Running apps**: indicators, window-count badges, unpinned apps shown automatically, click to focus or minimize, window cycling, and **live window previews**.
 - **Attention alerts**: when an app flashes its taskbar button (a new chat message, an incoming call, a reminder), its icon bounces or pulses and stays highlighted in orange until you switch to it.
 - **Stacks**: pin a folder and it pops out as a grid, fan or list. Drag files out of it.
-- **Widgets**: clock (AM/PM, opens the calendar), CPU / GPU / RAM usage, CPU / GPU / RAM temperature, combined usage + temperature widgets, large hover panels with gauges, graphs and a month calendar, network up/down, network kill switch, volume (scroll to change, click to mute), weather (Open-Meteo, no account needed), now playing (album art, play/pause, next track), Snipping Tool, RAM, Recycle Bin, power menu, show desktop, battery.
+- **Widgets**: clock (AM/PM, opens the calendar), CPU / GPU / RAM usage, CPU / GPU / RAM temperature, combined usage + temperature widgets, network up/down, network kill switch, volume (scroll to change, click to mute), weather (Open-Meteo, no account needed), now playing (album art, play/pause, next track), Snipping Tool, RAM, Recycle Bin, power menu, show desktop, battery.
+- **Hover panels**: rest the cursor on a widget and a large panel opens beside it: usage rings, temperatures and 30-second graphs for CPU, GPU, memory and network, the week number and a month calendar for the clock, today's range, humidity and wind for weather, and large readouts for volume, battery, Recycle Bin and the kill switch. Panels use the theme's colours and font size and never take focus.
+- **Media controls**: the now playing panel has previous, play/pause and next buttons and a volume slider with mute for the playing app (its own volume, as in the Windows volume mixer, not the system volume).
 - **Themes**: acrylic, Mica, blur, solid, gradient + reflection, or none. Follows Windows light/dark mode and the accent colour. Themes are JSON files you can share.
 - **Multiple docks**: e.g. top and bottom, each with its own items and look, all set up from one Settings window (pick the dock at the top).
+- **Lock items** (Settings → Behavior or the dock's right-click menu): stops dragging, adding, pinning and removing on that dock, while icons, labels and widget options can still be changed.
 - **Bring to front on hover** when the dock sits behind windows.
 - **Auto-hide**: auto-hide, hide when a window overlaps, or reserve screen space like the taskbar. Hides behind full-screen apps.
 - **Add from installed apps**: pick any Start-menu app, Store apps included.
@@ -85,6 +94,8 @@ GPU temperature needs the sensor service but not PawnIO. After updating AppPerch
 | Mouse wheel over an app | Cycle its windows |
 | Mouse wheel over the volume widget | Change the volume in 2% steps (click to mute) |
 | Click / middle-click the now playing widget | Play or pause / next track |
+| Rest the cursor on a widget | Open its hover panel (follows *Show labels*) |
+| Move onto the now playing panel | Previous / play-pause / next; drag, click or scroll the slider to set the app's volume |
 | Drag an icon | Reorder; drag up and away to remove |
 | Drop a file/folder between icons | Pin it (folders become stacks) |
 | Drop files onto an app | Open them with that app |
