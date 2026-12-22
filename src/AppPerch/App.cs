@@ -78,6 +78,8 @@ public sealed class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        Log.Write("AppPerch exiting");
+        StartExitWatchdog();
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
@@ -93,7 +95,24 @@ public sealed class App : Application
             _tray.Visible = false;
             _tray.Dispose();
         }
+        Log.Write("Exit cleanup done");
         base.OnExit(e);
+    }
+
+    /// <summary>
+    /// WPF's own shutdown after OnExit has been seen to stall, leaving a process with no dock that still
+    /// holds the single-instance lock. Cleanup and saving take well under a second, so if the process is
+    /// still here 10 seconds after Exit it ends itself. The log shows whether cleanup had finished.
+    /// </summary>
+    private static void StartExitWatchdog()
+    {
+        new System.Threading.Thread(() =>
+        {
+            System.Threading.Thread.Sleep(TimeSpan.FromSeconds(10));
+            Log.Write("Shutdown stalled; ending the process.");
+            Process.GetCurrentProcess().Kill();
+        })
+        { IsBackground = true, Name = "AppPerch exit watchdog" }.Start();
     }
 
     private void OnUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)

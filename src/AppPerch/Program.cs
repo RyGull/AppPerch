@@ -1,7 +1,11 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Windows;
+using AppPerch.Native;
 using AppPerch.Services;
 
 namespace AppPerch;
@@ -10,6 +14,9 @@ public static class Program
 {
     private const string MutexName = @"Local\AppPerch.SingleInstance";
     private const string ActivateEventName = @"Local\AppPerch.Activate";
+
+    /// <summary>A copy younger than this may still be starting up, so it is never treated as stuck.</summary>
+    private static readonly TimeSpan StartupGrace = TimeSpan.FromSeconds(60);
 
     [STAThread]
     public static int Main(string[] args)
@@ -35,14 +42,33 @@ public static class Program
             return 0;
         }
 
-        using (mutex)
+        if (!first)
         {
-            if (!first)
+            mutex.Dispose();
+            if (!EndStuckInstances())
             {
                 SignalRunningInstance();
                 return 0;
             }
+            try
+            {
+                mutex = new Mutex(true, MutexName, out first);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                SignalRunningInstance();
+                return 0;
+            }
+            if (!first)
+            {
+                mutex.Dispose();
+                SignalRunningInstance();
+                return 0;
+            }
+        }
 
+        using (mutex)
+        {
             using var activate = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateEventName);
 
             var app = new App();
@@ -62,6 +88,7 @@ public static class Program
             listener.Start();
 
             int code = app.Run();
+            Log.Write("AppPerch exited");
             try { mutex.ReleaseMutex(); } catch (ApplicationException) { }
             return code;
         }
@@ -84,5 +111,63 @@ public static class Program
         {
             // Running instance is still starting up, or isn't reachable from this integrity level.
         }
+    }
+
+    /// <summary>
+    /// Ends other copies of this exe in this session that hold the single-instance lock but have no working
+    /// UI: no WPF window left, or a UI thread that doesn't answer. Seen after Exit, when WPF's shutdown
+    /// stalled after AppPerch's own cleanup had finished, so every relaunch handed off to a copy that could
+    /// no longer show anything. A working copy always has its dock windows, even when the docks are hidden.
+    /// Copies younger than <see cref="StartupGrace"/> are left alone. Returns true if one was ended.
+    /// </summary>
+    private static bool EndStuckInstances()
+    {
+        string? myPath = Environment.ProcessPath;
+        if (myPath == null) return false;
+        int myId = Environment.ProcessId;
+        int mySession;
+        using (var me = Process.GetCurrentProcess()) mySession = me.SessionId;
+        bool ended = false;
+
+        foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(myPath)))
+        {
+            using (p)
+            {
+                try
+                {
+                    if (p.Id == myId || p.SessionId != mySession) continue;
+                    if (!string.Equals(p.MainModule?.FileName, myPath, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (DateTime.Now - p.StartTime < StartupGrace) continue;
+                    if (HasWorkingUi(p.Id)) continue;
+
+                    Log.Write($"AppPerch PID {p.Id} (started {p.StartTime:yyyy-MM-dd HH:mm:ss}) holds the single-instance lock with no working UI; ending it.");
+                    p.Kill();
+                    if (p.WaitForExit(5000)) ended = true;
+                    else Log.Write($"AppPerch PID {p.Id} didn't exit after being ended.");
+                }
+                catch (Exception ex)
+                {
+                    Log.Write($"Couldn't check or end AppPerch PID {p.Id}: {ex.Message}");
+                }
+            }
+        }
+        return ended;
+    }
+
+    /// <summary>True if the process has a top-level WPF window whose thread answers within a few seconds.</summary>
+    private static bool HasWorkingUi(int pid)
+    {
+        var windows = new List<IntPtr>();
+        NativeMethods.EnumWindows((hwnd, _) =>
+        {
+            NativeMethods.GetWindowThreadProcessId(hwnd, out uint owner);
+            if (owner == (uint)pid && NativeMethods.GetWindowClass(hwnd).StartsWith("HwndWrapper[", StringComparison.Ordinal))
+                windows.Add(hwnd);
+            return true;
+        }, IntPtr.Zero);
+        if (windows.Count == 0) return false;
+
+        const uint WM_NULL = 0x0000, SMTO_ABORTIFHUNG = 0x0002;
+        return NativeMethods.SendMessageTimeout(windows[0], WM_NULL, IntPtr.Zero, IntPtr.Zero, SMTO_ABORTIFHUNG, 5000, out _) != IntPtr.Zero;
     }
 }

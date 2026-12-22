@@ -3,6 +3,14 @@
 All notable changes to AppPerch are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/AppPerch/AppPerch.csproj` (`<Version>`) must match the newest entry below.
 
+## [1.0.5] - 2026-12-22
+
+### Fixed
+- **AppPerch can be started again after Exit.** WPF's shutdown sometimes stalled after AppPerch had finished its own cleanup, leaving an invisible process that still held the single-instance lock. Every later launch handed off to it and quit, so nothing appeared until the process was ended in Task Manager. Now:
+  - If the process is still running 10 seconds after Exit, it ends itself. Settings are saved before then.
+  - A launch that finds another copy with no working window (none left, or one that doesn't respond), started over a minute ago, ends that copy and starts normally.
+  - The log (`%APPDATA%\AppPerch\appperch.log`) records the exit steps, so a stalled shutdown shows where it stopped.
+
 ## [1.0.4] - 2026-12-18
 
 ### Fixed
