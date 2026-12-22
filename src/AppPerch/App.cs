@@ -101,12 +101,33 @@ public sealed class App : Application
             ShowSettings();
             if (_settingsWindow == null) failures.Add("Settings didn't open");
         });
+        void CheckLayout(string where)
+        {
+            var clipped = _settingsWindow?.FindClippedButtons() ?? new List<string>();
+            if (clipped.Count > 0) failures.Add($"{where}: buttons cut off by the layout: {string.Join(", ", clipped)}");
+        }
         foreach (var tab in new[] { "General", "Behavior", "Appearance", "Items", "Widgets", "About" })
+        {
             steps.Enqueue(() =>
             {
                 Log.Write($"Smoke test: Settings › {tab}");
                 _settingsWindow?.SelectTab(tab);
             });
+            steps.Enqueue(() => CheckLayout("Settings › " + tab));
+        }
+        // Every widget's editor on the Items tab (the weather one has its own controls).
+        foreach (var kind in Enum.GetValues<WidgetKind>())
+        {
+            steps.Enqueue(() =>
+            {
+                var main = _docks.First(d => d.Settings.IsPrimary);
+                var item = DockItem.CreateWidget(kind);
+                main.Settings.Items.Add(item);
+                main.ApplySettings();
+                ShowSettings(main, selectItemId: item.Id, tab: "Items");
+            });
+            steps.Enqueue(() => CheckLayout($"Settings › Items › {kind} widget"));
+        }
         steps.Enqueue(() =>
         {
             if (mediaProblem != null) failures.Add("media controls: " + mediaProblem);

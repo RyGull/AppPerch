@@ -1001,8 +1001,8 @@ public sealed class SettingsWindow : Window
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 4, 0, 4),
         };
-        var box = new TextBox { MinWidth = 220, Margin = new Thickness(0, 4, 8, 4), VerticalContentAlignment = VerticalAlignment.Center };
-        var results = new ComboBox { MinWidth = 320, HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed };
+        var box = new TextBox { VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(4, 2, 4, 2) };
+        var results = new ComboBox { Visibility = Visibility.Collapsed };
         Button? find = null;
 
         async void Search()
@@ -1044,16 +1044,73 @@ public sealed class SettingsWindow : Window
         {
             if (e.Key == System.Windows.Input.Key.Enter) Search();
         };
-        find = Btn("Find", Search);
-
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(box);
+        // Same layout as the Browse rows: the button keeps its size on the right and the box takes the rest.
+        // (In a horizontal StackPanel the box and button were wider than the field column, which clipped the button.)
+        find = new Button { Content = "Find", Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(10, 2, 10, 2) };
+        find.Click += (_, _) => Search();
+        var row = new DockPanel();
+        DockPanel.SetDock(find, System.Windows.Controls.Dock.Right);
         row.Children.Add(find);
+        // Greyed-out example inside the empty box (WPF has no placeholder text). It's only a label over the
+        // box, so it can never be searched for.
+        var hint = new TextBlock
+        {
+            Text = "e.g. Anytown or 00000",
+            Foreground = Subtle,
+            Margin = new Thickness(7, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+        };
+        box.TextChanged += (_, _) => hint.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var boxWithHint = new Grid();
+        boxWithHint.Children.Add(box);
+        boxWithHint.Children.Add(hint);
+        row.Children.Add(boxWithHint);
         p.Children.Add(Row("Location", row));
         p.Children.Add(Row("", results));
         p.Children.Add(status);
-        p.Children.Add(Note("Type a city or postal code and press Find. Weather comes from Open-Meteo (open-meteo.com), place names from GeoNames. " +
+        p.Children.Add(Note("Type a city or ZIP / postal code and press Find (or Enter), then pick the right match if there are several. Weather comes from Open-Meteo (open-meteo.com), place names from GeoNames. " +
                             "Only the place's coordinates are sent, every 15 minutes while the widget is on a dock. °C or °F follows the widget's right-click menu."));
+    }
+
+    /// <summary>
+    /// Smoke test: buttons on the shown tab that are cut off by the layout (a cell or panel clipping them),
+    /// not counting scrolling. Returns their captions.
+    /// </summary>
+    public List<string> FindClippedButtons()
+    {
+        UpdateLayout();
+        var clipped = new List<string>();
+        void Walk(DependencyObject node)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+            {
+                var child = VisualTreeHelper.GetChild(node, i);
+                if (child is UIElement { IsVisible: false }) continue;
+                if (child is Button b && b.ActualWidth > 0 && IsClipped(b)) clipped.Add(b.Content?.ToString() ?? "(button)");
+                Walk(child);
+            }
+        }
+        Walk(this);
+        return clipped;
+    }
+
+    private static bool IsClipped(FrameworkElement e)
+    {
+        var bounds = new Rect(0, 0, e.ActualWidth, e.ActualHeight);
+        DependencyObject? node = VisualTreeHelper.GetParent(e);
+        while (node is Visual && node is not Window)
+        {
+            if (node is ScrollContentPresenter) return false; // scrolled out of view is fine
+            if (node is FrameworkElement fe && LayoutInformation.GetLayoutClip(fe) is { } clip)
+            {
+                var r = e.TransformToAncestor(fe).TransformBounds(bounds);
+                var visible = Rect.Intersect(clip.Bounds, r);
+                if (visible.IsEmpty || visible.Width < r.Width - 1 || visible.Height < r.Height - 1) return true;
+            }
+            node = VisualTreeHelper.GetParent(node);
+        }
+        return false;
     }
 
     private string? BrowseFile()

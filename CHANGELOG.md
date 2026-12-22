@@ -3,6 +3,17 @@
 All notable changes to AppPerch are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/AppPerch/AppPerch.csproj` (`<Version>`) must match the newest entry below.
 
+## [Unreleased]
+
+### Fixed
+- **Weather widget: the Find button was missing** in Settings → Items. The Location box and the button were wider than the settings column, so the button was cut off. The box now shares the row with the button like the *Browse…* rows. Pressing Enter in the box also searches.
+
+### Changed
+- The empty Location box shows an example (*e.g. Anytown or 00000*) in grey.
+
+### Build
+- The smoke test now also opens every widget's editor on the Items tab and fails if any button on a Settings page is cut off by the layout.
+
 ## [1.2.0] - 2026-12-22
 
 ### Added
