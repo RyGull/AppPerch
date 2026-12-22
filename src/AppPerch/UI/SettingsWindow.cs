@@ -1047,28 +1047,12 @@ public sealed class SettingsWindow : Window
         {
             if (e.Key == System.Windows.Input.Key.Enter) Search();
         };
-        // Same layout as the Browse rows: the button keeps its size on the right and the box takes the rest.
-        // (In a horizontal StackPanel the box and button were wider than the field column, which clipped the button.)
-        find = new Button { Content = "Find", Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(10, 2, 10, 2) };
-        find.Click += (_, _) => Search();
-        var row = new DockPanel();
-        DockPanel.SetDock(find, System.Windows.Controls.Dock.Right);
+        find = Btn("Find", Search);
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        box.MinWidth = 220;
+        box.Margin = new Thickness(0, 4, 8, 4);
+        row.Children.Add(box);
         row.Children.Add(find);
-        // Greyed-out example inside the empty box (WPF has no placeholder text). It's only a label over the
-        // box, so it can never be searched for.
-        var hint = new TextBlock
-        {
-            Text = "e.g. Anytown or 00000",
-            Foreground = Subtle,
-            Margin = new Thickness(7, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            IsHitTestVisible = false,
-        };
-        box.TextChanged += (_, _) => hint.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        var boxWithHint = new Grid();
-        boxWithHint.Children.Add(box);
-        boxWithHint.Children.Add(hint);
-        row.Children.Add(boxWithHint);
         p.Children.Add(Row("Location", row));
         p.Children.Add(Row("", results));
         p.Children.Add(status);
