@@ -15,9 +15,19 @@ public sealed class WidgetState
     public DateTime Now { get; set; } = DateTime.Now;
     public double Cpu { get; private set; }
     public List<double> CpuHistory { get; } = new();
-    public double MemoryLoad { get; set; }
-    public ulong MemoryUsed { get; set; }
-    public ulong MemoryTotal { get; set; }
+    public double MemoryLoad { get; private set; }
+    public List<double> MemoryHistory { get; } = new();
+    public ulong MemoryUsed { get; private set; }
+    public ulong MemoryTotal { get; private set; }
+
+    public void PushMemory(double load, ulong used, ulong total)
+    {
+        MemoryLoad = load;
+        MemoryUsed = used;
+        MemoryTotal = total;
+        MemoryHistory.Add(load);
+        if (MemoryHistory.Count > 30) MemoryHistory.RemoveAt(0);
+    }
     public long RecycleItems { get; set; } = -1;
     public long RecycleBytes { get; set; }
     public ImageSource? RecycleIcon { get; set; }
@@ -87,7 +97,7 @@ public sealed class WidgetState
 }
 
 /// <summary>Draws live widgets into an icon-sized rect. All geometry scales with the rect so zoom just works.</summary>
-public static class WidgetRenderer
+public static partial class WidgetRenderer
 {
     public static void Draw(DrawingContext dc, DockEntry e, Rect r, DockTheme theme, WidgetState s, double pixelsPerDip)
     {
@@ -147,87 +157,6 @@ public static class WidgetRenderer
             ? (m.Artist.Length > 0 ? $"{m.Title} – {m.Artist}" : m.Title)
             : "Nothing playing",
         _ => item.DisplayName,
-    };
-
-    /// <summary>Multi-line detail card shown when hovering a widget (first line is the title).</summary>
-    public static string HoverText(DockItem item, WidgetState s)
-    {
-        string Temp(double c) => double.IsNaN(c) ? "unavailable" + TempReason(s) : FormatTemp(c, s.Fahrenheit);
-        string Pct(double v) => double.IsNaN(v) ? "unavailable" : $"{v:P0}";
-        switch (item.Widget)
-        {
-            case WidgetKind.Cpu:
-            case WidgetKind.CpuTemp:
-            case WidgetKind.CpuCombo:
-                return $"CPU{(s.CpuName != null ? " – " + s.CpuName : "")}\nUsage  {Pct(s.Cpu)}\nTemperature  {Temp(s.CpuTemp)}";
-            case WidgetKind.Gpu:
-            case WidgetKind.GpuTemp:
-            case WidgetKind.GpuCombo:
-                var g = $"GPU{(s.GpuName != null ? " – " + s.GpuName : "")}\nUsage  {Pct(s.Gpu)} (busiest engine)\nTemperature  {Temp(s.GpuTemp)}";
-                if (!double.IsNaN(s.GpuHotSpot)) g += $"\nHot spot  {FormatTemp(s.GpuHotSpot, s.Fahrenheit)}";
-                if (s.GpuDedicatedBytes > 0) g += $"\nVideo memory  {s.GpuDedicatedBytes / 1073741824.0:0.0} GB in use";
-                return g;
-            case WidgetKind.Memory:
-            case WidgetKind.MemoryTemp:
-            case WidgetKind.MemoryCombo:
-                return $"Memory\nUsage  {Pct(s.MemoryLoad)} ({Gb(s.MemoryUsed)} of {Gb(s.MemoryTotal)})\nTemperature  {Temp(s.MemoryTemp)}";
-            case WidgetKind.KillSwitch:
-            {
-                bool killed = item.KillSwitchDisabled is { Count: > 0 };
-                var lines = new List<string> { killed ? "Network KILLED – click to restore" : "Network kill switch – click to cut" };
-                if (s.Adapters == null) lines.Add("Reading adapters…");
-                else
-                {
-                    foreach (var a in s.Adapters.Where(a => !a.IsWifi || item.KillSwitchWifi))
-                        lines.Add($"{a.Name}  {(a.Disabled ? "disabled" : a.Connected ? "connected" : "enabled, not connected")}");
-                    if (!item.KillSwitchWifi && s.Adapters.Any(a => a.IsWifi)) lines.Add("Wi-Fi not included (right-click to include)");
-                }
-                lines.Add("Each toggle asks for administrator permission");
-                return string.Join("\n", lines);
-            }
-            case WidgetKind.Network:
-                return $"Network\nDownload  {NetworkMonitor.Format(s.NetDown, s.NetworkBits)}\nUpload  {NetworkMonitor.Format(s.NetUp, s.NetworkBits)}";
-            case WidgetKind.Clock:
-                return $"{s.Now.ToString("dddd", CultureInfo.CurrentCulture)}\n{s.Now.ToString("D", CultureInfo.CurrentCulture)}";
-            case WidgetKind.Weather:
-            {
-                if (item.WeatherLatitude == null) return "Weather\nNo location set\nRight-click → Set location…";
-                var w = WeatherService.Get(item);
-                if (w == null)
-                    return $"Weather – {item.WeatherPlace}\n" + (WeatherService.Error(item) is { } err ? $"Not available: {err}" : "Loading…");
-                string wind = s.Fahrenheit ? $"{w.WindKmh / 1.609344:0} mph" : $"{w.WindKmh:0} km/h";
-                return $"Weather – {item.WeatherPlace}\n{WeatherService.Describe(w.Code)}" +
-                       $"\nNow  {FormatTemp(w.Temperature, s.Fahrenheit)} (feels like {FormatTemp(w.FeelsLike, s.Fahrenheit)})" +
-                       $"\nToday  {FormatTemp(w.High, s.Fahrenheit)} / {FormatTemp(w.Low, s.Fahrenheit)}" +
-                       $"\nHumidity  {w.Humidity}%, wind {wind}" +
-                       $"\nUpdated {w.FetchedAt.ToLocalTime():t} from Open-Meteo";
-            }
-            case WidgetKind.Media:
-            {
-                if (MediaService.Current is not { } m || (m.Title.Length == 0 && m.Artist.Length == 0))
-                    return "Now playing\nNothing is playing";
-                var lines = $"Now playing{(m.AppName.Length > 0 ? " – " + m.AppName : "")}\n{(m.Title.Length > 0 ? m.Title : "Untitled")}";
-                if (m.Artist.Length > 0) lines += $"\n{m.Artist}";
-                return lines + (m.Playing ? "\nClick to pause, middle-click for the next track" : "\nPaused – click to play");
-            }
-            case WidgetKind.Volume:
-                if (s.Volume is not { } vol) return "Volume\nNo playback device";
-                return $"Volume\nLevel  {vol.level:P0}{(vol.muted ? " (muted)" : "")}" +
-                       (s.VolumeDevice != null ? $"\nDevice  {s.VolumeDevice}" : "") +
-                       "\nScroll to change, click to mute";
-            default:
-                return Tooltip(item, s);
-        }
-    }
-
-    private static string TempReason(WidgetState s) => s.SensorStatus switch
-    {
-        SensorStatus.NotInstalled => " (needs sensor service)",
-        SensorStatus.NotRunning => " (sensor service not running)",
-        SensorStatus.Outdated => " (update sensor service)",
-        SensorStatus.DriverMissing => " (needs PawnIO driver)",
-        SensorStatus.Starting => " (starting…)",
-        _ => "",
     };
 
     /// <summary>

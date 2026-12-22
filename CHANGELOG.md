@@ -11,10 +11,14 @@ The version in `src/AppPerch/AppPerch.csproj` (`<Version>`) must match the newes
 - *Set location…* (or clicking a new weather widget) didn't select the widget in Settings → Items when Settings was already open and the widget had been added from the dock since. The item list now catches up first.
 
 ### Changed
+- **Widget hover panels redesigned.** Resting the cursor on a widget for a moment opens a large panel in place of the small text card: big numbers, gauges and graphs. CPU and GPU show a usage ring, the temperature (coloured by how hot it is) and a 30-second usage graph; memory shows used and free space with its own graph; network shows download and upload in large type over a 30-second graph; the clock shows the time, week number and this month's calendar; weather shows the conditions symbol, today's range with a marker at the current temperature, humidity and wind; now playing shows large album art, the title and artist and whether it's playing; volume, battery, Recycle Bin and the kill switch get large readouts. The panels use the theme's label colours (coloured text is darkened on light themes so it stays readable), scale with the theme's label font size, and open beside the icon on any dock edge. They're their own click-through window, so they can be larger than the dock and never take focus. Power, Show desktop and Snip keep the one-line label. Panels follow the *Show labels* option.
+- The temperature-only widgets now also sample usage, so their panels show both.
+- The dock window is shorter on top and bottom docks, since the multi-line cards no longer have to fit inside it.
 - The empty Location box shows an example (*e.g. Anytown or 00000*) in grey.
 
 ### Build
 - The smoke test now also opens every widget's editor on the Items tab and fails if any button on a Settings page is cut off by the layout.
+- The smoke test renders every hover panel in Fluent Dark and Fluent Light with sample data, hovers a real widget and captures the screen; CI uploads the images as the `smoke-screenshots` artifact.
 
 ## [1.2.0] - 2026-12-22
 

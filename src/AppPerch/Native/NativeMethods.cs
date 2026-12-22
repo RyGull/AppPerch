@@ -14,6 +14,7 @@ public static class NativeMethods
     public const long WS_EX_TOOLWINDOW = 0x00000080L;
     public const long WS_EX_APPWINDOW = 0x00040000L;
     public const long WS_EX_NOACTIVATE = 0x08000000L;
+    public const long WS_EX_TRANSPARENT = 0x00000020L;
     public const long WS_EX_TOPMOST = 0x00000008L;
 
     public const uint GW_OWNER = 4;
@@ -111,6 +112,9 @@ public static class NativeMethods
 
     [DllImport("user32.dll")]
     public static extern bool GetCursorPos(out POINT lpPoint);
+
+    [DllImport("user32.dll")]
+    public static extern bool SetCursorPos(int x, int y);
 
     [DllImport("user32.dll")]
     public static extern short GetAsyncKeyState(int vKey);

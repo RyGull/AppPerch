@@ -134,6 +134,26 @@ public sealed class App : Application
                 CheckLayout($"Settings › Items › {kind} widget");
             });
         }
+        // Hover panels: render every panel in both Fluent themes to PNGs for CI to upload, then hover a real
+        // widget with the cursor and capture the screen with its panel open.
+        string? shots = Environment.GetEnvironmentVariable("APPPERCH_SMOKE_SHOTS");
+        steps.Enqueue(() =>
+        {
+            _settingsWindow?.Close();
+            Log.Write("Smoke test: hover panels");
+            if (!string.IsNullOrEmpty(shots)) UI.WidgetPanelSnapshots.Write(shots, new[] { "Fluent Dark", "Fluent Light" });
+            var target = _docks.First(d => d.Settings.IsPrimary).SmokePanelTarget();
+            if (target is { } t) Native.NativeMethods.SetCursorPos(t.x, t.y);
+            else failures.Add("no widget with a hover panel on the main dock");
+        });
+        steps.Enqueue(() => { }); // panel delay, zoom
+        steps.Enqueue(() =>
+        {
+            var main = _docks.First(d => d.Settings.IsPrimary);
+            // Depends on the runner's desktop (cursor, window under it), so it's logged, not failed.
+            Log.Write(main.WidgetPanelShowing ? "Smoke test: hover panel shown" : "Smoke test: WARNING hover panel didn't open");
+            if (!string.IsNullOrEmpty(shots)) CaptureScreen(Path.Combine(shots, "hover-live.png"));
+        });
         steps.Enqueue(() =>
         {
             if (mediaProblem != null) failures.Add("media controls: " + mediaProblem);
@@ -163,6 +183,15 @@ public sealed class App : Application
             }
         };
         timer.Start();
+    }
+
+    private static void CaptureScreen(string path)
+    {
+        var b = System.Windows.Forms.Screen.PrimaryScreen!.Bounds;
+        using var bmp = new System.Drawing.Bitmap(b.Width, b.Height);
+        using (var g = System.Drawing.Graphics.FromImage(bmp))
+            g.CopyFromScreen(b.Left, b.Top, 0, 0, bmp.Size);
+        bmp.Save(path, System.Drawing.Imaging.ImageFormat.Png);
     }
 
     // Transparent (layered) WPF windows can come back blank after sleep or a lock/RDP session switch.

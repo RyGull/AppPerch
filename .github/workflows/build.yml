@@ -76,6 +76,8 @@ jobs:
       # which is how 1.1.0 shipped half-started). Needs the runner's desktop session.
       - name: Smoke test (start, open Settings, exit)
         shell: pwsh
+        env:
+          APPPERCH_SMOKE_SHOTS: ${{ runner.temp }}/smoke-shots
         run: |
           $p = Start-Process -FilePath publish/sc/AppPerch.exe -ArgumentList '--smoke-test' -PassThru
           $null = $p.Handle  # keep the handle open, or ExitCode can come back empty
@@ -84,6 +86,14 @@ jobs:
           if (Test-Path $log) { Get-Content $log }
           if (-not $done) { $p.Kill(); throw 'Smoke test timed out' }
           if ($p.ExitCode -ne 0) { throw "Smoke test failed (exit code $($p.ExitCode))" }
+
+      # Every widget hover panel in Fluent Dark and Light with sample data, and the screen with a live panel open.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: smoke-screenshots
+          path: ${{ runner.temp }}/smoke-shots/*
+          if-no-files-found: warn
 
       # NSIS isn't on the runner image. A pinned Chocolatey package version also pins the installer
       # checksum the package verifies.

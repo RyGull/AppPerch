@@ -51,8 +51,8 @@ public sealed partial class DockWindow
         if (_settings.ShowLabels && hovered >= 0 && _dragEntry == null && _menuOpenCount == 0 && !_preview.IsShowing)
         {
             var e = _entries[hovered];
-            if (!e.IsSeparator)
-                DrawLabel(dc, theme, e.Item.Kind == DockItemKind.Widget ? WidgetRenderer.HoverText(e.Item, _widgetState) : e.Label, e.IconRect);
+            if (!e.IsSeparator && !ShowsPanelInsteadOfLabel(e))
+                DrawLabel(dc, theme, e.Item.Kind == DockItemKind.Widget ? WidgetRenderer.Tooltip(e.Item, _widgetState) : e.Label, e.IconRect);
         }
         else if (_externalDragActive && _dropTarget != null)
         {
@@ -281,14 +281,7 @@ public sealed partial class DockWindow
         var ft = Text(text, theme.LabelFontSize, new SolidColorBrush(theme.LabelFg), FontWeights.Normal, theme.LabelFont);
         ft.MaxTextWidth = 320;
         ft.Trimming = TextTrimming.CharacterEllipsis;
-        int nl = text.IndexOf('\n');
-        if (nl < 0) ft.MaxLineCount = 1;
-        else
-        {
-            // Multi-line detail card (widgets): first line is the title.
-            ft.SetFontWeight(FontWeights.SemiBold, 0, nl);
-            ft.LineHeight = theme.LabelFontSize * 1.45;
-        }
+        ft.MaxLineCount = 1;
         double padX = 9, padY = 4;
         double w = ft.Width + padX * 2, h = ft.Height + padY * 2;
         double gap = 8;

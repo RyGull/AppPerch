@@ -29,6 +29,7 @@ public sealed partial class DockWindow : Window
     private readonly BackdropWindow _backdrop;
     private readonly WindowTracker _tracker;
     private readonly WindowPreviewPopup _preview;
+    private readonly WidgetPanelWindow _widgetPanel;
     private readonly DispatcherTimer _pollTimer;
     private readonly DispatcherTimer _widgetTimer;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -84,6 +85,7 @@ public sealed partial class DockWindow : Window
 
         _backdrop = new BackdropWindow();
         _preview = new WindowPreviewPopup();
+        _widgetPanel = new WidgetPanelWindow();
         _tracker = new WindowTracker();
         _tracker.Changed += (_, _) =>
         {
@@ -122,6 +124,7 @@ public sealed partial class DockWindow : Window
         // wasn't enough: WPF re-asserts Topmost on the backdrop by itself, and that hid the icons behind the blur.
         NativeMethods.SetWindowLongPtr(_hwnd, -8 /* GWLP_HWNDPARENT */, _backdrop.Handle);
         _preview.EnsureCreated();
+        _widgetPanel.EnsureCreated();
 
         ApplySettings();
         RegisterShellHook();
@@ -147,12 +150,13 @@ public sealed partial class DockWindow : Window
         UnregisterHotkey();
         UnregisterShellHook();
         _preview.Close();
+        _widgetPanel.Close();
         // Detach before closing the owner: destroying an owner destroys the windows it owns.
         if (_hwnd != IntPtr.Zero) NativeMethods.SetWindowLongPtr(_hwnd, -8, IntPtr.Zero);
         _backdrop.Close();
     }
 
-    /// <summary>Smoke test: draws every widget kind, with its hover text and menu title, into an off-screen visual.</summary>
+    /// <summary>Smoke test: draws every widget kind, with its hover panel and menu title, into an off-screen visual.</summary>
     public void SmokeRenderWidgets()
     {
         var visual = new DrawingVisual();
@@ -163,7 +167,7 @@ public sealed partial class DockWindow : Window
             var item = DockItem.CreateWidget(kind);
             var entry = new DockEntry(item, true, item.Id);
             WidgetRenderer.Draw(dc, entry, new Rect(x, 0, 64, 64), _theme, _widgetState, DipScale);
-            _ = WidgetRenderer.HoverText(item, _widgetState);
+            _ = WidgetRenderer.BuildPanel(item, _widgetState, _theme, DipScale);
             _ = WidgetRenderer.Tooltip(item, _widgetState);
             x += 70;
         }
@@ -193,6 +197,7 @@ public sealed partial class DockWindow : Window
 
         DockTheme.AccentColor = _settings.UseAccentColor ? SystemTheme.GetAccentColor() : Color.FromRgb(0x00, 0x78, 0xD4);
         _theme = ResolveTheme();
+        _panelDirty = true;
 
         _monitor = Monitors.Select(_settings.MonitorIndex);
         Opacity = _settings.Opacity;
@@ -244,7 +249,8 @@ public sealed partial class DockWindow : Window
         {
             double zoom = IconSize * (MaxScale - 1);
             double bounce = IconSize * 0.6;
-            double label = _settings.ShowLabels ? (IsHorizontal ? 100 : 260) : 8; // room for multi-line widget cards
+            // Room for the one-line label (widget panels are a window of their own); beside side docks it runs sideways.
+            double label = _settings.ShowLabels ? (IsHorizontal ? 40 : 260) : 8;
             return Math.Max(zoom, bounce) + label;
         }
     }
@@ -369,6 +375,7 @@ public sealed partial class DockWindow : Window
         if (rawInZone) _lastInZoneTime = Now;
 
         UpdatePreviewHover(inZone);
+        UpdateWidgetPanel();
         UpdateHideTarget(rawInZone, onMonitor, u, v);
         UpdateRaise(rawInZone, onMonitor, u, v);
     }

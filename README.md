@@ -30,7 +30,7 @@ AppPerch is an independent project, written from scratch. It isn't affiliated wi
 - **Running apps**: indicators, window-count badges, unpinned apps shown automatically, click to focus or minimize, window cycling, and **live window previews**.
 - **Attention alerts**: when an app flashes its taskbar button (a new chat message, an incoming call, a reminder), its icon bounces or pulses and stays highlighted in orange until you switch to it.
 - **Stacks**: pin a folder and it pops out as a grid, fan or list. Drag files out of it.
-- **Widgets**: clock (AM/PM, opens the calendar), CPU / GPU / RAM usage, CPU / GPU / RAM temperature, combined usage + temperature widgets with hover detail cards, network up/down, network kill switch, volume (scroll to change, click to mute), weather (Open-Meteo, no account needed), now playing (album art, play/pause, next track), Snipping Tool, RAM, Recycle Bin, power menu, show desktop, battery.
+- **Widgets**: clock (AM/PM, opens the calendar), CPU / GPU / RAM usage, CPU / GPU / RAM temperature, combined usage + temperature widgets, large hover panels with gauges, graphs and a month calendar, network up/down, network kill switch, volume (scroll to change, click to mute), weather (Open-Meteo, no account needed), now playing (album art, play/pause, next track), Snipping Tool, RAM, Recycle Bin, power menu, show desktop, battery.
 - **Themes**: acrylic, Mica, blur, solid, gradient + reflection, or none. Follows Windows light/dark mode and the accent colour. Themes are JSON files you can share.
 - **Multiple docks**: e.g. top and bottom, each with its own items and look, all set up from one Settings window (pick the dock at the top).
 - **Bring to front on hover** when the dock sits behind windows.

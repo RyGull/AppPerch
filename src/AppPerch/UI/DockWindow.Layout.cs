@@ -163,6 +163,7 @@ public sealed partial class DockWindow
         bool active = Step(dt);
         _surface.InvalidateVisual();
         PlaceBackdrop();
+        if (_widgetPanel.IsShowing) PlaceWidgetPanel();
         if (!active) StopRendering();
     }
 
@@ -414,9 +415,10 @@ public sealed partial class DockWindow
                 case WidgetKind.MemoryCombo: needMem = true; needTemps = true; break;
                 case WidgetKind.RecycleBin: needBin = true; break;
                 case WidgetKind.Battery: needBattery = true; break;
-                case WidgetKind.CpuTemp:
-                case WidgetKind.GpuTemp:
-                case WidgetKind.MemoryTemp: needTemps = true; break;
+                // Temperature widgets also sample usage: their hover panel shows both.
+                case WidgetKind.CpuTemp: needCpu = true; needTemps = true; break;
+                case WidgetKind.GpuTemp: needGpu = true; needTemps = true; break;
+                case WidgetKind.MemoryTemp: needMem = true; needTemps = true; break;
                 case WidgetKind.Network: needNet = true; break;
                 case WidgetKind.KillSwitch: needKill = true; break;
                 case WidgetKind.Volume: needVolume = true; break;
@@ -435,9 +437,7 @@ public sealed partial class DockWindow
         if (needMem)
         {
             var (load, used, totalBytes) = SystemMetrics.Memory();
-            _widgetState.MemoryLoad = load;
-            _widgetState.MemoryUsed = used;
-            _widgetState.MemoryTotal = totalBytes;
+            _widgetState.PushMemory(load, used, totalBytes);
         }
         if (needBin && (_widgetTick % 3 == 0 || _widgetState.RecycleItems < 0 || _forceBinRefresh))
         {
@@ -474,6 +474,7 @@ public sealed partial class DockWindow
 
         if (_widgetTick % 5 == 0) RefreshStackPreviews(force: false);
 
+        _panelDirty = true;
         _surface.InvalidateVisual();
     }
 
@@ -488,6 +489,7 @@ public sealed partial class DockWindow
     {
         AudioVolume.Adjust(wheelDelta / 120.0 * 0.02);
         ReadVolume();
+        _panelDirty = true;
         _surface.InvalidateVisual();
     }
 
@@ -495,6 +497,7 @@ public sealed partial class DockWindow
     {
         AudioVolume.ToggleMute();
         ReadVolume();
+        _panelDirty = true;
         _surface.InvalidateVisual();
     }
 

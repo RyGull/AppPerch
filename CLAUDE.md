@@ -33,6 +33,7 @@ On Linux: `apt-get install dotnet-sdk-10.0 nsis`. Use Ubuntu's SDK package. It l
 - `UI/BackdropWindow.cs`: separate non-layered window behind the shelf for acrylic/mica/blur (DWM effects can't be limited to part of a layered window). It **owns** the dock window (`GWLP_HWNDPARENT`), so the icons always stay above the blur. Keep that relationship, and detach before closing the backdrop.
 - `UI/StackPopup.cs`, `UI/WindowPreviewPopup.cs` (DWM thumbnails need a non-layered window), `UI/SettingsWindow.cs`.
 - `Widgets/WidgetRenderer.cs`: clock, CPU, RAM, recycle bin, power, show desktop, battery.
+- Hover panels: `Widgets/WidgetPanel.cs` builds each widget's panel as a `Drawing` (partial of `WidgetRenderer`); `UI/WidgetPanelWindow.cs` shows it in a layered, click-through (`WS_EX_TRANSPARENT`), no-activate window beside the icon; `UI/DockWindow.Panel.cs` opens it from the poll after `PanelDelay`. `UI/WidgetPanelSnapshots.cs` renders all panels to PNG in the smoke test when `APPPERCH_SMOKE_SHOTS` is set (CI artifact `smoke-screenshots`).
 - `docs/mockups/`: HTML mockup of the dock (follows the render code and built-in themes) and `render.js`, which writes the README images to `docs/images/` with Playwright. Re-render after visible changes to themes or widgets.
 - `installer/AppPerch.nsi`: per-user NSIS installer that writes the same HKCU Run value as `StartupService`.
 
