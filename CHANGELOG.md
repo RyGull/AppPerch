@@ -6,6 +6,7 @@ The version in `src/AppPerch/AppPerch.csproj` (`<Version>`) must match the newes
 ## [Unreleased]
 
 ### Fixed
+- **Lock items now covers every way of changing a dock.** Locking stopped adding apps, stacks and separators, but widgets could still be added from the right-click menu, a running app could still be pinned with *Pin to dock* or *Fix icon…*, and every add, move and remove button on Settings → Items still worked. Those are now greyed out on a locked dock, and Settings → Items says the items are locked. Item properties (icon, label, widget options) can still be changed.
 - **Weather widget: the Find button was missing** in Settings → Items. The Location box and the button were wider than the settings column, so the button was cut off. The box now shares the row with the button like the *Browse…* rows. Pressing Enter in the box also searches.
 - *Set location…* (or clicking a new weather widget) didn't select the widget in Settings → Items when Settings was already open and the widget had been added from the dock since. The item list now catches up first.
 

@@ -35,6 +35,8 @@ public sealed class SettingsWindow : Window
     /// <summary>Timers started by the current dock's pages; stopped when another dock is shown.</summary>
     private readonly List<DispatcherTimer> _pageTimers = new();
     private ListBox? _itemList;
+    private StackPanel? _itemTools;
+    private TextBlock? _itemsLockedNote;
     private ContentControl? _itemEditor;
     private ContentControl? _themeEditorHost;
     private ComboBox? _themeCombo;
@@ -79,6 +81,7 @@ public sealed class SettingsWindow : Window
 
         ShowDock(dock);
         SourceInitialized += (_, _) => ApplyWindowChrome();
+        Activated += (_, _) => UpdateItemsLock(); // the lock may have been toggled from the dock's menu
         Closed += (_, _) =>
         {
             SaveNow();
@@ -359,7 +362,7 @@ public sealed class SettingsWindow : Window
                 "e.g. Ctrl+Alt+D, Win+Shift+Space. Leave empty to disable."),
             Note("Combine Ctrl, Alt, Shift or Win with a key. If another app already uses the combination it is ignored (see the log)."),
             Header("Items"),
-            Check("Lock items (prevent dragging, adding and removing)", () => _s.LockItems, v => _s.LockItems = v),
+            Check("Lock items (prevent dragging, adding and removing)", () => _s.LockItems, v => { _s.LockItems = v; UpdateItemsLock(); }),
             Header("Backup"),
             Buttons(
                 Btn("Export all docks…", ExportSettings),
@@ -664,6 +667,7 @@ public sealed class SettingsWindow : Window
 
         var left = new DockPanel { Margin = new Thickness(12) };
         var tools = new StackPanel();
+        _itemTools = tools;
         tools.Children.Add(Buttons(
             Btn("Installed app…", () => { _dock.AddFromInstalledApps(InsertIndex()); }),
             Btn("App file…", () => { _dock.AddApplication(InsertIndex()); RefreshItemList(true); }),
@@ -682,7 +686,11 @@ public sealed class SettingsWindow : Window
             Btn("Remove", RemoveSelected)));
         DockPanel.SetDock(tools, System.Windows.Controls.Dock.Bottom);
         left.Children.Add(tools);
+        _itemsLockedNote = Note("Items are locked. Turn off Lock items on the Behavior tab to add, move or remove them.");
+        DockPanel.SetDock(_itemsLockedNote, System.Windows.Controls.Dock.Bottom);
+        left.Children.Add(_itemsLockedNote);
         left.Children.Add(_itemList);
+        UpdateItemsLock();
 
         _itemEditor = new ContentControl { Margin = new Thickness(12) };
         var grid = new Grid();
@@ -695,10 +703,18 @@ public sealed class SettingsWindow : Window
         return grid;
     }
 
+    /// <summary>Greys out the add / move / remove buttons while the dock's items are locked. Item properties stay editable.</summary>
+    private void UpdateItemsLock()
+    {
+        if (_itemTools != null) _itemTools.IsEnabled = !_s.LockItems;
+        if (_itemsLockedNote != null) _itemsLockedNote.Visibility = _s.LockItems ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private int InsertIndex() => _itemList?.SelectedIndex >= 0 ? _itemList.SelectedIndex + 1 : _s.Items.Count;
 
     private void InsertItem(DockItem item)
     {
+        if (_s.LockItems) return;
         _s.Items.Insert(Math.Clamp(InsertIndex(), 0, _s.Items.Count), item);
         _dock.SaveAndRebuild();
         RefreshItemList(false);
@@ -707,7 +723,7 @@ public sealed class SettingsWindow : Window
 
     private void MoveSelected(int delta)
     {
-        if (_itemList == null) return;
+        if (_itemList == null || _s.LockItems) return;
         int i = _itemList.SelectedIndex, j = i + delta;
         if (i < 0 || j < 0 || j >= _s.Items.Count) return;
         (_s.Items[i], _s.Items[j]) = (_s.Items[j], _s.Items[i]);
@@ -718,7 +734,7 @@ public sealed class SettingsWindow : Window
 
     private void RemoveSelected()
     {
-        if (_itemList == null || _itemList.SelectedIndex < 0) return;
+        if (_itemList == null || _itemList.SelectedIndex < 0 || _s.LockItems) return;
         int i = _itemList.SelectedIndex;
         _s.Items.RemoveAt(i);
         _dock.SaveAndRebuild();

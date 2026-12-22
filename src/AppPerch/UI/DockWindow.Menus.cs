@@ -208,16 +208,17 @@ public sealed partial class DockWindow
         if (!entry.IsPinned)
         {
             menu.Items.Add(new Separator());
-            menu.Items.Add(Item("Fix icon… (pins the app)", () => FixIcon(entry)));
+            menu.Items.Add(Item("Fix icon… (pins the app)", () => FixIcon(entry), enabled: !_settings.LockItems));
             menu.Items.Add(Item("Pin to dock", () =>
             {
+                if (_settings.LockItems) return;
                 var pinned = item.Target!.StartsWith(@"shell:AppsFolder\", StringComparison.OrdinalIgnoreCase)
                     ? new DockItem { Kind = DockItemKind.App, Target = item.Target, Label = item.Label }
                     : CreateAppItem(item.Target!);
                 int idx = _settings.Items.FindLastIndex(i => i.Kind == DockItemKind.App);
                 _settings.Items.Insert(idx + 1, pinned);
                 SaveAndRebuild();
-            }));
+            }, enabled: !_settings.LockItems));
         }
 
         if (entry.Windows.Count > 0)
@@ -424,7 +425,7 @@ public sealed partial class DockWindow
         int insertAt = context != null && context.IsPinned ? _settings.Items.IndexOf(context.Item) + 1 : _settings.Items.Count;
 
         var widgets = Enum.GetValues<WidgetKind>()
-            .Select(k => (Control)Item(DockItem.CreateWidget(k).DisplayName, () => Insert(insertAt, DockItem.CreateWidget(k))))
+            .Select(k => (Control)Item(DockItem.CreateWidget(k).DisplayName, () => Insert(insertAt, DockItem.CreateWidget(k)), enabled: !_settings.LockItems))
             .ToArray();
 
         var dock = Sub("Dock",
@@ -464,6 +465,7 @@ public sealed partial class DockWindow
 
     private void Insert(int index, DockItem item)
     {
+        if (_settings.LockItems) return;
         _settings.Items.Insert(Math.Clamp(index, 0, _settings.Items.Count), item);
         SaveAndRebuild();
     }
@@ -485,9 +487,11 @@ public sealed partial class DockWindow
     /// <summary>Opens the installed-apps picker (Start → All apps, Store apps included).</summary>
     public void AddFromInstalledApps(int index = -1)
     {
+        if (_settings.LockItems) return;
         int insertAt = index < 0 ? _settings.Items.Count : index;
         var picker = new AppPickerWindow(app =>
         {
+            if (_settings.LockItems) return; // locked while the picker was open
             var item = new DockItem
             {
                 Kind = DockItemKind.App,
@@ -503,6 +507,7 @@ public sealed partial class DockWindow
 
     public void AddApplication(int index = -1)
     {
+        if (_settings.LockItems) return;
         var dlg = new OpenFileDialog
         {
             Title = "Add application",
@@ -510,7 +515,7 @@ public sealed partial class DockWindow
             DereferenceLinks = false,
             Multiselect = true,
         };
-        if (dlg.ShowDialog() != true) return;
+        if (dlg.ShowDialog() != true || _settings.LockItems) return;
         if (index < 0) index = _settings.Items.Count;
         foreach (var f in dlg.FileNames) _settings.Items.Insert(Math.Clamp(index++, 0, _settings.Items.Count), CreateAppItem(f));
         SaveAndRebuild();
@@ -518,8 +523,9 @@ public sealed partial class DockWindow
 
     public void AddStack(int index = -1)
     {
+        if (_settings.LockItems) return;
         var dlg = new OpenFolderDialog { Title = "Choose a folder for the stack", Multiselect = true };
-        if (dlg.ShowDialog() != true) return;
+        if (dlg.ShowDialog() != true || _settings.LockItems) return;
         if (index < 0) index = _settings.Items.Count;
         foreach (var f in dlg.FolderNames) _settings.Items.Insert(Math.Clamp(index++, 0, _settings.Items.Count), DockItem.Stack(f));
         SaveAndRebuild();
@@ -528,6 +534,7 @@ public sealed partial class DockWindow
     /// <summary>Opens the icon picker for an entry. For an unpinned running app, choosing an icon pins it.</summary>
     private void FixIcon(DockEntry entry)
     {
+        if (!entry.IsPinned && _settings.LockItems) return; // choosing an icon would pin it
         var picker = new IconPickerWindow(entry.Item, entry.Windows.FirstOrDefault()?.ExePath ?? entry.Item.MatchPath);
         _menuOpenCount++; // keep the dock shown while the picker is open
         try { picker.ShowDialog(); }
