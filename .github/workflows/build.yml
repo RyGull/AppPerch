@@ -87,6 +87,16 @@ jobs:
           if (-not $done) { $p.Kill(); throw 'Smoke test timed out' }
           if ($p.ExitCode -ne 0) { throw "Smoke test failed (exit code $($p.ExitCode))" }
 
+      - name: Print screenshots (temporary, review branch only)
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem "$env:RUNNER_TEMP/smoke-shots" -Filter *.png | ForEach-Object {
+            Write-Output "=====BEGIN $($_.Name)"
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+            Write-Output "=====END"
+          }
+
       # Every widget hover panel in Fluent Dark and Light with sample data, and the screen with a live panel open.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
