@@ -3,6 +3,15 @@
 All notable changes to AppPerch are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/AppPerch/AppPerch.csproj` (`<Version>`) must match the newest entry below.
 
+## [1.3.3] - 2026-12-22
+
+### Fixed
+- **Temperatures stuck on "Sensors starting…".** On some PCs the sensor service never got past opening the hardware, so no temperature showed, not even the GPU's. Opening probes the CPU, GPU and memory hardware, and one probe that hangs held up the others with no time limit. This can happen when another hardware monitor uses the same hardware (HWiNFO, or the tool a Rainmeter skin reads from) or when security software stalls the PawnIO driver. The service now opens the CPU, GPU and memory separately, so the ones that work show their temperatures. Anything that takes over 15 seconds is reported as stuck in Settings → Widgets, where the message names the stuck part. Readings also run apart from the connection to the dock, so a read that hangs no longer stops the others from updating.
+- After updating AppPerch, click *Update sensor service…* in Settings → Widgets to get the fixed service.
+
+### Added
+- The sensor service keeps a log at `C:\Program Files\AppPerch\sensors.log`: when it starts, how long each part takes to open, which hardware it found, and anything that got stuck or failed.
+
 ## [1.3.2] - 2026-12-22
 
 ### Fixed

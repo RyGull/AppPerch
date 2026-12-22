@@ -815,6 +815,12 @@ public sealed class SettingsWindow : Window
                 ? "Sensor service installed. Readings start when a temperature widget is on the dock."
                 : "The sensor service isn't installed.",
         };
+        if (sensors.Stalled != null && sensors.Status is SensorStatus.Starting or SensorStatus.Running or SensorStatus.DriverMissing or SensorStatus.Failed)
+            _sensorStatus.Text += $" The service is stuck reading the {sensors.Stalled} hardware. Another hardware monitor " +
+                                  "(such as HWiNFO, or a tool a Rainmeter skin reads from) or security software may be blocking it. " +
+                                  $"Details: {AppPerch.Sensors.SensorProtocol.LogPath}";
+        else if (sensors.Status == SensorStatus.Failed && SensorService.IsInstalled)
+            _sensorStatus.Text += $" Details: {AppPerch.Sensors.SensorProtocol.LogPath}";
         if (outdated && sensors.Status != SensorStatus.Outdated)
             _sensorStatus.Text += $" AppPerch is {App.VersionString}: update the service to match.";
         string Fmt(double c) => Widgets.WidgetRenderer.FormatTemp(c, _s.TemperatureFahrenheit);

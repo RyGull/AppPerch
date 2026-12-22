@@ -30,6 +30,12 @@ public static class SensorProtocol
 
     public static string ExePath => Path.Combine(InstallDirectory, ExeName);
 
+    /// <summary>The service's log. Written by SYSTEM, readable by users.</summary>
+    public static string LogPath => Path.Combine(InstallDirectory, "sensors.log");
+
+    /// <summary>How long a hardware group may take to open before readings say it's stuck.</summary>
+    public const int ProbeTimeoutMs = 15000;
+
     // JSON property names of a reading line.
     public const string P_Protocol = "v";
     public const string P_HostVersion = "host";
@@ -41,6 +47,8 @@ public static class SensorProtocol
     public const string P_Memory = "mem";
     public const string P_CpuName = "cpuName";
     public const string P_GpuName = "gpuName";
+    /// <summary>Optional, added in 1.3.3: hardware the service is stuck on, e.g. "CPU, memory". Older docks ignore it.</summary>
+    public const string P_Stalled = "stalled";
 
     // Values of P_Status.
     public const string S_Starting = "starting";

@@ -25,6 +25,9 @@ public sealed class SensorClient : IDisposable
     public SensorStatus Status { get; private set; } = SensorStatus.Off;
     public string? Error { get; private set; }
 
+    /// <summary>Hardware the service is stuck opening or reading (e.g. "CPU, memory"); null if none. Services before 1.3.3 never set it.</summary>
+    public string? Stalled { get; private set; }
+
     /// <summary>The service's version as it reports it; null until connected.</summary>
     public string? HostVersion { get; private set; }
 
@@ -70,7 +73,11 @@ public sealed class SensorClient : IDisposable
         Start();
     }
 
-    private void ClearReadings() => CpuTemp = GpuTemp = GpuHotSpot = MemoryTemp = double.NaN;
+    private void ClearReadings()
+    {
+        CpuTemp = GpuTemp = GpuHotSpot = MemoryTemp = double.NaN;
+        Stalled = null;
+    }
 
     private void Loop(CancellationToken token)
     {
@@ -195,6 +202,7 @@ public sealed class SensorClient : IDisposable
                 return;
             }
             Error = Str(root, SensorProtocol.P_Error);
+            Stalled = Str(root, SensorProtocol.P_Stalled);
             CpuTemp = Num(root, SensorProtocol.P_Cpu);
             GpuTemp = Num(root, SensorProtocol.P_Gpu);
             GpuHotSpot = Num(root, SensorProtocol.P_GpuHotSpot);
