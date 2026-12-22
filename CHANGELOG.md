@@ -3,7 +3,7 @@
 All notable changes to AppPerch are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 The version in `src/AppPerch/AppPerch.csproj` (`<Version>`) must match the newest entry below.
 
-## [Unreleased]
+## [1.3.1] - 2026-12-22
 
 ### Added
 - **Media controls on the now playing panel.** The panel now has previous, play/pause and next buttons and a volume slider with a mute button. Hover the widget, then move onto the panel; it stays open while the mouse is on it and never takes focus from the app you're using. Buttons the app doesn't support are greyed out. The slider is the playing app's own volume, the same one as its slider in the Windows volume mixer, not the system volume (the volume widget does that). Drag or click the slider, or scroll over it. A browser has one volume for all its tabs. If AppPerch can't find the app's audio, the slider is replaced by a note.
